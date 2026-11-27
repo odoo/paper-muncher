@@ -125,11 +125,36 @@ export enum struct SystemColor : u8 {
     _LEN
 };
 
+// https://drafts.csswg.org/css-color-4/#hue-syntax
+// <hue> = <number> | <angle>
+export using Hue = Union<Number, Angle>;
+
+// https://drafts.csswg.org/css-color-4/#alpha-syntax
+// <alpha-value> = <number> | <percentage>
+export using AlphaValue = Union<Number, Percentage>;
+
+// https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
+export struct Oklch {
+    using Component = Union<Percentage, Number, Keywords::None>;
+    using HueComponent = Meta::ListFlatten<Union<Hue, Keywords::None>>;
+    using AlphaComponent = Meta::ListFlatten<Union<AlphaValue, Keywords::None>>;
+
+    Component lightness;
+    Component chroma;
+    HueComponent hue;
+    Opt<AlphaComponent> alpha;
+
+    void repr(Io::Emit& e) const {
+        e("(oklch {} {} {} {})", lightness, chroma, hue, alpha);
+    }
+};
+
 export struct ColorMix;
 
 // https://drafts.csswg.org/css-color-4/#typedef-color
 export using Color = Union<
     Gfx::Color,
+    Oklch,
     Keywords::CurrentColor,
     SystemColor,
     Box<ColorMix>>;
@@ -555,6 +580,37 @@ struct ValueParser<Color> {
         });
     }
 
+    // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
+    // oklch() = oklch( [ <percentage> | <number> | none]
+    //       [ <percentage> | <number> | none]
+    //       [ <hue> | none]
+    //       [ / [<alpha-value> | none] ]? )
+    static Res<Oklch> _parseOklchFunc(Sst const& s) {
+        Cursor<Sst> scan = s.content;
+
+        eatWhitespace(scan);
+        auto lightness = try$(parseValue<Oklch::Component>(scan));
+
+        eatWhitespace(scan);
+        auto chroma = try$(parseValue<Oklch::Component>(scan));
+
+        eatWhitespace(scan);
+        auto hue = try$(parseValue<Oklch::HueComponent>(scan));
+
+        Opt<Oklch::AlphaComponent> alpha = NONE;
+        eatWhitespace(scan);
+        if (scan.skip(Token::delim("/"))) {
+            eatWhitespace(scan);
+            alpha = Some(try$(parseValue<Oklch::AlphaComponent>(scan)));
+        }
+
+        eatWhitespace(scan);
+        if (not scan.ended())
+            return Error::invalidData("unexpected tokens at the end of oklch()");
+
+        return Ok(Oklch{lightness, chroma, hue, alpha});
+    }
+
     // https://drafts.csswg.org/css-color-5/#funcdef-color-mix
     static Res<Color> _parseColorMixFunc(Sst const& s) {
         Cursor<Sst> scan = s.content;
@@ -621,6 +677,12 @@ struct ValueParser<Color> {
                 return Ok(color);
             }
 
+            if (c->prefix == Token::function("oklch(")) {
+                auto color = try$(_parseOklchFunc(*c));
+                c.next();
+                return Ok(color);
+            }
+
             auto color = try$(_parseFuncColor(*c));
             c.next();
             return Ok(color);
@@ -658,6 +720,24 @@ struct ValueSerializer<Color> {
                 try$(w.writeStr(")"s));
 
                 return Ok();
+            },
+            // https://drafts.csswg.org/css-color-4/#serializing-oklab-oklch
+            [&](Oklch const& oklch) -> Res<> {
+                try$(w.writeStr("oklch("s));
+                try$(serializeValue(w, oklch.lightness));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, oklch.chroma));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, oklch.hue));
+
+                // the string " / " (an ASCII space, then forward slash, then another space) must be used to separate
+                // the final color component (b, or C) value from the alpha value.
+                if (oklch.alpha) {
+                    try$(w.writeStr(" / "s));
+                    try$(serializeValue(w, *oklch.alpha));
+                }
+
+                return w.writeStr(")"s);
             },
             [&](auto const& other) -> Res<> {
                 return Io::format(w, "{}", other);
