@@ -65,10 +65,11 @@ export IntrinsicContributions intrinsicInlineContributions(Layout::Box const& bo
     // FIXME: Writing mode translation.
 
     auto paddingLeft = Layout::resolve(box.style->padding->start, NONE).unwrapOr(0_au);
-
     auto paddingRight = Layout::resolve(box.style->padding->end, NONE).unwrapOr(0_au);
-
     auto paddingInline = paddingLeft + paddingRight;
+
+    auto borders = Layout::computeBorders(box);
+    auto borderInline = borders.horizontal();
 
     auto marginVisitor = Visitor{
         [](Keywords::Auto) {
@@ -79,13 +80,7 @@ export IntrinsicContributions intrinsicInlineContributions(Layout::Box const& bo
         }
     };
 
-    auto borders = Layout::computeBorders(box);
-
-    auto borderInline = borders.horizontal();
-
-    auto marginLeft = box.style->margin->start.visit(marginVisitor);
-    auto marginRight = box.style->margin->end.visit(marginVisitor);
-    auto marginInline = marginLeft + marginRight;
+    auto marginInline = box.style->margin->start.visit(marginVisitor) + box.style->margin->end.visit(marginVisitor);
 
     Opt<Au> minInlineSize = Some(0_au);
     if (auto [calc] = box.style->sizing->minWidth.is<Style::PxPercent>()) {
