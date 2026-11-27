@@ -99,13 +99,13 @@ export struct BlockFormattingContext {
 
         Au autoInlineSize = 0_au;
         if (inlineSizeBehavior == AutoSizeBehavior::STRETCH_FIT and constraints.containingBlock.inline_) {
-            // https://www.w3.org/TR/css-sizing-3/#stretch-fit-sizing
-            auto [inlineStartMargin, inlineEndMargin] = resolveInlineMargins(*box.style, constraints.containingBlock);
-            auto inlineMargins = inlineStartMargin.unwrapOr(0_au) + inlineEndMargin.unwrapOr(0_au);
-            autoInlineSize = max(metrics.borders.inlineSum() + metrics.paddings.inlineSum(), *constraints.containingBlock.inline_ - inlineMargins);
-            autoInlineSize = clamp(autoInlineSize, metrics.minSize.inline_.unwrapOr(0_au), metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX));
+            autoInlineSize = clamp(
+                stretchFitSize(box, Axis::INLINE, constraints.containingBlock, metrics.paddings, metrics.borders).expect(),
+                metrics.minSize.inline_.unwrapOr(0_au),
+                metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
+            );
         } else {
-            autoInlineSize = metrics.borders.inlineSum() + metrics.paddings.inlineSum();
+            autoInlineSize = metrics.borders.sum(Axis::INLINE) + metrics.paddings.sum(Axis::INLINE);
         }
 
         PendingMargin pendingMargin = constraints.pendingMargin;
@@ -158,8 +158,8 @@ export struct BlockFormattingContext {
             end = opportunity->inner ? opportunity->index + 1 : opportunity->index;
 
         auto childCbInline = input.metrics.size.inline_.unwrapOr(autoInlineSize) -
-                             metrics.borders.inlineSum() -
-                             metrics.paddings.inlineSum();
+                             metrics.borders.sum(Axis::INLINE) -
+                             metrics.paddings.sum(Axis::INLINE);
 
         for (usize i = start; i < end; i++) {
             auto& child = box.children()[i];

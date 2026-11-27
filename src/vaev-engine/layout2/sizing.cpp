@@ -10,17 +10,54 @@ struct IntrinsicContributions {
     Au max;
 };
 
-// // https://www.w3.org/TR/css-sizing-3/#stretch-fit-sizing
-// export Op<Au> stretchFitSize(AvailableSpace availableSpace, Au summedMargins) {
-//     // The size a box would take if its outer size filled the available space in the given axis; in other
-//     // words, the stretch fit into the available space, if that is definite. Undefined if the available
-//     // space is indefinite.
-//     return availableSpace.visit(
-//         [](Au definite) {
-//             return definite - summedMargins
-//         }
-//     );
-// }
+// https://www.w3.org/TR/css-sizing-3/#stretch-fit-sizing
+export Opt<Au> stretchFitSize(Layout::Box const& box, Axis axis, LogicalSize<Opt<Au>> containingBlock, LogicalInsets<Au> const& paddings, LogicalInsets<Au> const& borders) {
+    // Stretch-fit sizing tries to set the box’s used size to the length necessary to make its principal box’s outer size as
+    // close to filling the containing block as possible while still respecting the constraints imposed by
+    // min-height/min-width/max-height/max-width.
+
+    // If used in an axis where percentage sizes can resolve to a definite value
+    if (auto const& [cb] = containingBlock.get(axis)) {
+        // Sizes the margin box to fill the containing block exactly, treating auto margins as zero. (If this would make
+        // the inner size negative, it instead sizes the margin box so that the inner size is zero.)
+
+        auto resolver = Visitor{
+            [&](Style::PxPercent const& calc) {
+                return Layout::resolve(calc, cb);
+            },
+            [](Keywords::Auto) {
+                return 0_au;
+            }
+        };
+
+        // TODO: Writing mode
+        auto marginSum = [&] {
+            if (axis == Axis::INLINE)
+                return box.style->margin->start.visit(resolver) + box.style->margin->end.visit(resolver);
+            else
+                return box.style->margin->top.visit(resolver) + box.style->margin->bottom.visit(resolver);
+        }();
+
+        return Some(max(paddings.sum(axis) + borders.sum(axis), cb - marginSum));
+
+        // TODO
+        // For in-flow block-level boxes that form an independent formatting context, use the space available to line
+        // boxes (i.e. excluding floats) in place of the containing block’s inline size.
+
+        // TODO
+        // For in-flow block-level boxes when resolving the block axis size: if the ancestor element percentages resolve
+        // against does not have a block-start border or padding and is not an independent formatting context, treat
+        // the element’s block-start margin as zero for the purpose of calculating this size. Do the same for the block-
+        // end margin, analogously.
+    } else {
+        // In a preferred size property, behaves as auto.
+        // In a min size property, behaves as 0.
+        // In a max size property,behaves as none.
+
+        // NOTE: We let the caller provide its default.
+        return NONE;
+    }
+}
 
 // https://www.w3.org/TR/css-sizing-3/#contributions
 export IntrinsicContributions intrinsicInlineContributions(Layout::Box const& box) {

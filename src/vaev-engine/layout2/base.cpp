@@ -8,7 +8,12 @@ using Au = Layout::Au;
 using Vec2Au = Layout::Vec2Au;
 using InsetsAu = Layout::InsetsAu;
 
-struct PendingMargin {
+export enum struct Axis {
+    INLINE,
+    BLOCK
+};
+
+export struct PendingMargin {
     Au positive = 0_au;
     Au negative = 0_au;
 
@@ -29,7 +34,7 @@ struct PendingMargin {
     }
 };
 
-template <typename T>
+export template <typename T>
 struct LogicalSize {
     T inline_;
     T block;
@@ -54,14 +59,19 @@ struct LogicalSize {
         }
     }
 
-
+    T const& get(Axis axis) {
+        if (axis == Axis::INLINE)
+            return inline_;
+        else
+            return block;
+    }
 
     void repr(Io::Emit& e) const {
         e("(logicalSize {} {})", inline_, block);
     }
 };
 
-template <typename T>
+export template <typename T>
 struct LogicalInsets {
     T inlineStart;
     T inlineEnd;
@@ -72,12 +82,15 @@ struct LogicalInsets {
         return {value, value, value, value};
     }
 
-    T inlineSum() const {
-        return inlineStart + inlineEnd;
+    T sum() const {
+        return inlineStart + inlineEnd + blockStart + blockEnd;
     }
 
-    T blockSum() const {
-        return blockStart + blockEnd;
+    T sum(Axis axis) const {
+        if (axis == Axis::INLINE)
+            return inlineStart + inlineEnd;
+        else
+            return blockStart + blockEnd;
     }
 
     constexpr auto map(auto f) const {

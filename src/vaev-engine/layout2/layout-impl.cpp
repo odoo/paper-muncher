@@ -1,3 +1,7 @@
+module;
+
+#include <karm/macros>
+
 module Vaev.Engine;
 
 import :layout.box;
@@ -47,6 +51,7 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
         .blockEnd = physicalBorders.bottom,
     };
 
+    // https://www.w3.org/TR/css-sizing-3/#sizing-values
     auto const _resolveSize = [&](auto const& inline_, auto const& block) {
         LogicalSize<Opt<Au>> size = {NONE, NONE};
 
@@ -56,10 +61,13 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
                 // FIXME: Handle empty containing block gracefully.
                 auto resolved = Layout::resolve(calc, containingBlock.inline_.unwrapOr(0_au));
                 if (box.style->boxSizing == Keywords::CONTENT_BOX) {
-                    return Some(resolved + paddings.inlineSum() + borders.inlineSum());
+                    return Some(resolved + paddings.sum(Axis::INLINE) + borders.sum(Axis::INLINE));
                 } else {
-                    return Some(max(resolved, paddings.inlineSum() + borders.inlineSum()));
+                    return Some(max(resolved, paddings.sum(Axis::INLINE) + borders.sum(Axis::INLINE)));
                 }
+            },
+            [&](Keywords::Stretch) -> Opt<Au> {
+                return stretchFitSize(box, Axis::INLINE, containingBlock, paddings, borders);
             },
             [&](Keywords::MinContent) -> Opt<Au> {
                 // Use the min-content size in the relevant axis; for a box’s block size,
@@ -72,8 +80,10 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
                 return Some(intrinsicSizes(box).maxContentSize);
             },
             [&](Keywords::FitContent) -> Opt<Au> {
-                // TODO
-                return NONE;
+                // Use the fit-content size in the relevant axis, i.e. min(max-content, max(min-content, stretch)).
+                auto intrinsics = intrinsicSizes(box);
+                auto stretch = try$(stretchFitSize(box, Axis::INLINE, containingBlock, paddings, borders));
+                return Some(min(intrinsics.maxContentSize, max(intrinsics.minContentSize, stretch)));
             },
             [](auto const&) -> Opt<Au> {
                 return NONE;
@@ -86,9 +96,9 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
                 // FIXME: Handle empty containing block gracefully.
                 auto resolved = Layout::resolve(calc, containingBlock.inline_.unwrapOr(0_au));
                 if (box.style->boxSizing == Keywords::CONTENT_BOX) {
-                    return Some(resolved + paddings.blockSum() + borders.blockSum());
+                    return Some(resolved + paddings.sum(Axis::BLOCK) + borders.sum(Axis::BLOCK));
                 } else {
-                    return Some(max(resolved, paddings.blockSum() + borders.blockSum()));
+                    return Some(max(resolved, paddings.sum(Axis::BLOCK) + borders.sum(Axis::BLOCK)));
                 }
             },
             [](auto const&) -> Opt<Au> {
