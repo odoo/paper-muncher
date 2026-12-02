@@ -171,6 +171,23 @@ test$("vaev-css-build-line-width-keywords") {
     return Ok();
 }
 
+test$("vaev-css-build-var-substitution") {
+    auto registry = defaultRegistry();
+
+    auto parse = [&](Str input) {
+        return registry.parseValue(Properties::COLOR, input, RegisteredPropertySet::TOP_LEVEL).take();
+    };
+
+    assert$(not parse("var(--c)")->isBogusProperty());
+    assert$(not parse("var(--c, red)")->isBogusProperty());
+    assert$(parse("var()")->isBogusProperty());
+    assert$(parse("var({--c} x)")->isBogusProperty());
+    assert$(parse("var(--c, {red} x)")->isBogusProperty());
+    assert$(parse("not-a-color")->isBogusProperty());
+
+    return Ok();
+}
+
 test$("vaev-css-build-transform-zero-angle") {
     auto registry = defaultRegistry();
 

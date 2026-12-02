@@ -96,6 +96,17 @@ export bool containsInvalidVar(Slice<Css::Sst> value) {
     });
 }
 
+export bool containsValidVar(Slice<Css::Sst> value) {
+    bool found = false;
+    bool invalid = _anyNodeRecursive(value, [&](Css::Sst const& node) {
+        if (not node.var())
+            return false;
+        found = true;
+        return not _validVarArgs(node.content);
+    });
+    return found and not invalid;
+}
+
 export template <typename T>
 struct ValueParser;
 
