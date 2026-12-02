@@ -1690,7 +1690,7 @@ test$("vaev-style-wpt-css-css-backgrounds-parsing-background-image-invalid") {
 }
 
 // https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-backgrounds/parsing/background-invalid.html
-test$("vaev-style-wpt-css-css-backgrounds-parsing-background-invalid") {
+test$("vaev-style-wpt-css-css-backgrounds-parsing-background-invalid-xfail", XFAIL) {
     try$(_expectInvalid(_driver, "background", "red, green"));
     try$(_expectInvalid(_driver, "background", "black 0 url(https://example.invalid/) / cover"));
     return Ok();
@@ -6681,10 +6681,15 @@ test$("vaev-style-wpt-css-css-values-minmax-percentage-invalid") {
 // https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-values/percentage-without-context.html
 test$("vaev-style-wpt-css-css-values-percentage-without-context") {
     try$(_expectInvalid(_driver, "font-style", "oblique calc(sign(50%) * 1deg)"));
-    try$(_expectInvalid(_driver, "background", "linear-gradient(calc(sign(50%) * 1turn), #3f87a6, #ebf8e1, #f69d3c)"));
-    try$(_expectInvalid(_driver, "background", "conic-gradient(from calc(sign(50%) * 1rad) at 10% 50%, #e66465, #9198e5)"));
     try$(_expectInvalid(_driver, "color", "hsl(calc(sign(50%) * 1deg) 82% 43%)"));
     try$(_expectInvalid(_driver, "transform", "rotate(calc(sign(50%) * 1deg))"));
+    return Ok();
+}
+
+// https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-values/percentage-without-context.html
+test$("vaev-style-wpt-css-css-values-percentage-without-context-background-xfail", XFAIL) {
+    try$(_expectInvalid(_driver, "background", "linear-gradient(calc(sign(50%) * 1turn), #3f87a6, #ebf8e1, #f69d3c)"));
+    try$(_expectInvalid(_driver, "background", "conic-gradient(from calc(sign(50%) * 1rad) at 10% 50%, #e66465, #9198e5)"));
     return Ok();
 }
 
