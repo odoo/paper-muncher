@@ -72,10 +72,10 @@ export struct CascadedValues {
         _entries.clear();
     }
 
-    void expands(ComputedValues const& parent, ComputedValues& child, RegisteredPropertySet& registeredPropertySet) {
+    void _expands(ComputedValues const& parent, ComputedValues& child, RegisteredPropertySet& registeredPropertySet, Property::Options kind) {
         Vec<Entry> shorthandEntries;
         for (auto const& entry : _entries.iterValue()) {
-            if (entry.property->isShorthandProperty())
+            if (entry.property->registration->flags.has(kind))
                 shorthandEntries.pushBack(entry);
         }
 
@@ -86,6 +86,14 @@ export struct CascadedValues {
                 _putLonghand(longhandProperty, entry.origin, entry.layerOrder, entry.specificity, entry.important, entry.ruleOrder, entry.declarationOrder);
             }
         }
+    }
+
+    void expandShorthands(ComputedValues const& parent, ComputedValues& child, RegisteredPropertySet& registeredPropertySet) {
+        _expands(parent, child, registeredPropertySet, Property::SHORTHAND);
+    }
+
+    void expandLogicals(ComputedValues const& parent, ComputedValues& child, RegisteredPropertySet& registeredPropertySet) {
+        _expands(parent, child, registeredPropertySet, Property::LOGICAL);
     }
 
     void apply(Property::ComputationPhase computationPhase, ComputedValues const& parent, Cow<ComputedValues>& child, ComputationContext const& cx) {

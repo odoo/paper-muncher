@@ -9,9 +9,16 @@ using namespace Karm;
 namespace Vaev::Css {
 
 // https://drafts.csswg.org/css-writing-modes-4/#propdef-writing-mode
-export using WritingMode = Union<Keywords::HorizontalTb, Keywords::VerticalRl, Keywords::VerticalLr, Keywords::SidewaysRl, Keywords::SidewaysLr>;
+export using WritingMode = Union<
+    Keywords::HorizontalTb,
+    Keywords::VerticalRl,
+    Keywords::VerticalLr,
+    Keywords::SidewaysRl,
+    Keywords::SidewaysLr>;
 
 // https://drafts.csswg.org/css-writing-modes-4/#propdef-direction
-export using Direction = Union<Keywords::Ltr, Keywords::Rtl>;
+export using Direction = Union<
+    Keywords::Ltr,
+    Keywords::Rtl>;
 
 } // namespace Vaev::Css

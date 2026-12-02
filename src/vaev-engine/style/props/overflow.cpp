@@ -92,19 +92,19 @@ export struct OverflowYProperty : Property {
     }
 };
 
-// https://www.w3.org/TR/css-overflow/#overflow-block
+// https://drafts.csswg.org/css-overflow-3/#propdef-overflow-block
 export struct OverflowBlockProperty : Property {
     using Value = Css::Overflow;
 
     struct Registration : Property::Registration {
-        Registration() : Property::Registration(Properties::OVERFLOW_BLOCK) {}
+        Registration() : Property::Registration(Properties::OVERFLOW_BLOCK, LOGICAL) {}
 
         InitialValue initialValue() const override {
             return "visible"s;
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<OverflowBlockProperty>(self(), c.overflows.block);
+            return makeRc<OverflowBlockProperty>(self(), isHorizontalWritingMode(c.writingMode) ? c.overflows.y : c.overflows.x);
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -117,8 +117,10 @@ export struct OverflowBlockProperty : Property {
     OverflowBlockProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    void apply([[maybe_unused]] ComputedValues const& parent, ComputedValues& c, [[maybe_unused]] ComputationContext const& cx) const override {
-        c.overflows.block = _value;
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        if (isHorizontalWritingMode(child.writingMode))
+            return {makeRc<OverflowYProperty>(registry.resolveRegistration(Properties::OVERFLOW_Y, {}).expect(), _value)};
+        return {makeRc<OverflowXProperty>(registry.resolveRegistration(Properties::OVERFLOW_X, {}).expect(), _value)};
     }
 
     Res<> serialize(Io::TextWriter& w) const override {
@@ -130,19 +132,19 @@ export struct OverflowBlockProperty : Property {
     }
 };
 
-// https://www.w3.org/TR/css-overflow/#overflow-inline
+// https://drafts.csswg.org/css-overflow-3/#propdef-overflow-inline
 export struct OverflowInlineProperty : Property {
     using Value = Css::Overflow;
 
     struct Registration : Property::Registration {
-        Registration() : Property::Registration(Properties::OVERFLOW_INLINE) {}
+        Registration() : Property::Registration(Properties::OVERFLOW_INLINE, LOGICAL) {}
 
         InitialValue initialValue() const override {
             return "visible"s;
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<OverflowInlineProperty>(self(), c.overflows.inline_);
+            return makeRc<OverflowInlineProperty>(self(), isHorizontalWritingMode(c.writingMode) ? c.overflows.x : c.overflows.y);
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -155,8 +157,10 @@ export struct OverflowInlineProperty : Property {
     OverflowInlineProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    void apply([[maybe_unused]] ComputedValues const& parent, ComputedValues& c, [[maybe_unused]] ComputationContext const& cx) const override {
-        c.overflows.inline_ = _value;
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        if (isHorizontalWritingMode(child.writingMode))
+            return {makeRc<OverflowXProperty>(registry.resolveRegistration(Properties::OVERFLOW_X, {}).expect(), _value)};
+        return {makeRc<OverflowYProperty>(registry.resolveRegistration(Properties::OVERFLOW_Y, {}).expect(), _value)};
     }
 
     Res<> serialize(Io::TextWriter& w) const override {

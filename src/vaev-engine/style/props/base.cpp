@@ -82,37 +82,40 @@ export struct Property;
 export using Longhands = SmallVec<Rc<Property>, 12>;
 
 export struct Property : Meta::NoCopy {
-    enum struct Options : u8 {
+    enum struct Options : u16 {
         // https://drafts.csswg.org/css-cascade-5/#inherited-value
         INHERITED = 1 << 0,
 
+        /// The property is expanded into other properties before being applied.
+        EXPAND = 1 << 1,
+
         // https://drafts.csswg.org/css-cascade-5/#shorthand
-        SHORTHAND = 1 << 1,
+        SHORTHAND = EXPAND | (1 << 2),
 
         // https://drafts.csswg.org/css-logical-1
         // Expanded like a shorthand into the physical property it maps to.
-        LOGICAL = SHORTHAND,
+        LOGICAL = EXPAND | (1 << 3),
 
         // https://drafts.csswg.org/css-variables-2/#custom-property
-        CUSTOM_PROPERTY = 1 << 2,
+        CUSTOM_PROPERTY = 1 << 4,
 
         // https://svgwg.org/svg2-draft/styling.html#PresentationAttributes
-        PRESENTATION_ATTRIBUTE = 1 << 3,
+        PRESENTATION_ATTRIBUTE = 1 << 5,
 
         /// Indicates that the property represents an invalid or unrecognized, CSS declaration.
         /// Bogus properties are ignored during the cascade and do not affect computed styles.
-        BOGUS_REGISTRATION = 1 << 4,
+        BOGUS_REGISTRATION = 1 << 6,
 
         // The property is not reset by all:
         // https://drafts.csswg.org/css-cascade/#all-shorthand
-        ALL_EXCLUDED = 1 << 5,
+        ALL_EXCLUDED = 1 << 7,
 
         /// The property participates in a bulk-inheritance optimization.
         ///
         /// Instead of calling the virtual `inherit()` method for every individual
         /// property, the engine performs a "fast-path" copy of large state blocks
         /// (e.g., Custom Properties) from parent to child.
-        BULK_INHERITED = 1 << 6,
+        BULK_INHERITED = 1 << 8,
     };
 
     using enum Options;
@@ -120,6 +123,10 @@ export struct Property : Meta::NoCopy {
     enum struct ComputationPhase {
         /// For custom properties only.
         CUSTOM_PROPERTY,
+
+        /// For 'writing-mode' and 'direction', which logical
+        /// properties depend on to be expanded.
+        WRITING_MODE,
 
         /// For properties which font-* properties depend on,
         /// they must not accept <length> as their value.
@@ -242,10 +249,10 @@ export struct Property : Meta::NoCopy {
         if (isBogusProperty())
             logFatal("trying to expand {:#} which is a bogus property", registration->name);
 
-        if (isShorthandProperty())
-            logFatal("shorthand property {:#} is missing expand() implementation", registration->name);
+        if (isExpandableProperty())
+            logFatal("expandable property {:#} is missing expand() implementation", registration->name);
 
-        logFatal("expand() called on non shorthand property {:#}", registration->name);
+        logFatal("expand() called on non expandable property {:#}", registration->name);
         return {};
     }
 
@@ -274,6 +281,10 @@ export struct Property : Meta::NoCopy {
 
     bool isCustomProperty() const {
         return registration->flags.has(CUSTOM_PROPERTY);
+    }
+
+    bool isExpandableProperty() const {
+        return registration->flags.has(EXPAND);
     }
 
     bool isShorthandProperty() const {
@@ -515,8 +526,8 @@ struct DeferredProperty : Property {
     }
 
     Longhands expand(RegisteredPropertySet& registry, ComputedValues const& parent, ComputedValues& child) const override {
-        if (not isShorthandProperty())
-            logFatal("expand called on non shorthand property {:#}", registration->name);
+        if (not isExpandableProperty())
+            logFatal("expand called on non expandable property {:#}", registration->name);
 
         auto prop = _expandProperty(child);
         if (not prop)
@@ -771,7 +782,7 @@ export struct RegisteredPropertySet {
         if (not _memoInitialComputedValues) {
             auto initial = makeRc<ComputedValues>();
             for (auto& [_, registration] : registrations().iterItems())
-                if (not registration->flags.has(Property::SHORTHAND))
+                if (not registration->flags.has(Property::EXPAND))
                     registration->initial()->apply(*initial, *initial, cx);
             _memoInitialComputedValues = Some(initial);
         }

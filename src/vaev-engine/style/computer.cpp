@@ -404,7 +404,9 @@ export struct Computer {
             cx.populateUsingOwnComputedValues(parent);
 
             cascadedValues.apply(Property::ComputationPhase::CUSTOM_PROPERTY, parent, values, cx);
-            cascadedValues.expands(parent, values.cow(), _registeredPropertySet);
+            cascadedValues.expandShorthands(parent, values.cow(), _registeredPropertySet);
+            cascadedValues.apply(Property::ComputationPhase::WRITING_MODE, parent, values, cx);
+            cascadedValues.expandLogicals(parent, values.cow(), _registeredPropertySet);
 
             cascadedValues.apply(Property::ComputationPhase::PRE_FONT, parent, values, cx);
             cascadedValues.apply(Property::ComputationPhase::FONT, parent, values, cx);
