@@ -32,7 +32,7 @@
             "tag": "v0.9.0"
         },
         "skift/karm": {
-            "commit": "d8887f1a3bca96aed452b26118341b116be5c1fc",
+            "commit": "e2d561438748cb2b5cdfe86ea71144dbf1d89a7e",
             "git": "https://codeberg.org/skift/karm.git",
             "tag": "main"
         }

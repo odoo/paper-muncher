@@ -8,8 +8,7 @@
         "karm-cli",
         "karm-sys",
         "karm-image",
-        "vaev-engine",
-        "fonts"
+        "vaev-engine"
     ],
     "provides": [
         "pm",

@@ -218,7 +218,7 @@ class TestRunner:
                 self._reporter.addTestCase(test, True)
                 return "xfailed"
             test.addInfos.append("unexpected pass")
-            self._context.results.addFailed(f"""Test {test.id} passed but is marked xfail="true": remove the flag.
+            self._context.results.failedDetails += (f"""Test {test.id} passed but is marked xfail="true": remove the flag.
             file://{test.inputPath}
             file://{TEST_REPORT / "report.html"}#case-{test.id}
             """)
@@ -233,9 +233,7 @@ class TestRunner:
             if test.panicInfo:
                 failureDetails += f"\nEngine panic: {test.panicInfo}\n"
                 self._context.results.addPanic(test.id, test.panicInfo)
-            self._context.results.addFailed(failureDetails)
-        else:
-            self._context.results.addPassed()
+            self._context.results.failedDetails += failureDetails
 
         self._reporter.addTestCase(test, ok)
 

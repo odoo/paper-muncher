@@ -112,6 +112,15 @@ struct ValueParser<String> {
 };
 
 export template <>
+struct ValueSerializer<Str> {
+    // https://drafts.csswg.org/cssom/#serialize-a-css-component-value
+    static Res<> serialize(Io::TextWriter& w, Str const& value) {
+        // The string serialized as a string.
+        return Css::serialize(w, Token{Token::STRING, value});
+    }
+};
+
+export template <>
 struct ValueSerializer<String> {
     // https://drafts.csswg.org/cssom/#serialize-a-css-component-value
     static Res<> serialize(Io::TextWriter& w, String const& value) {

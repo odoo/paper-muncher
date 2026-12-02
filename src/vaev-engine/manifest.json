@@ -17,6 +17,7 @@
         "props",
         "style",
         "style/values",
+        "style/select",
         "xml"
     ],
     "requires": [
@@ -36,6 +37,7 @@
         "karm-font",
         "karm-diag",
         "karm-xml",
+        "karm-i18n",
         "fonts"
     ]
 }
