@@ -980,8 +980,10 @@ MediaQuery _parseMediaQueryLeaf(Cursor<Css::Sst>& c) {
     }
 
     if (c.skip(Css::Token::ident("not"))) {
+        eatWhitespace(c);
         return MediaQuery::negate(_parseMediaQueryInfix(c));
     } else if (c.skip(Css::Token::ident("only"))) {
+        eatWhitespace(c);
         return _parseMediaQueryInfix(c);
     } else if (c.peek() == Css::Sst::BLOCK) {
         Cursor<Css::Sst> content = c.next().content;

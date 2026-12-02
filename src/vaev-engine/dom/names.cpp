@@ -84,6 +84,11 @@ export Array const IMPLIED_END_TAGS = {
     RTC_TAG,
 };
 
+// https://html.spec.whatwg.org/multipage/syntax.html#void-elements
+export bool isVoidElement(Dom::QualifiedName const& name) {
+    return oneOf(name, AREA_TAG, BASE_TAG, BR_TAG, COL_TAG, EMBED_TAG, HR_TAG, IMG_TAG, INPUT_TAG, LINK_TAG, META_TAG, SOURCE_TAG, TRACK_TAG, WBR_TAG);
+}
+
 #define ATTR(IDENT, VALUE) export Dom::QualifiedName IDENT##_ATTR = {NONE, Symbol::from(#VALUE)};
 #include "defs/ns-html-attr-names.inc"
 #undef ATTR
