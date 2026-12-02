@@ -4,13 +4,13 @@ module;
 
 export module Vaev.Engine:layout.flex;
 
-import Karm.Math;
 import Karm.Logger;
+import Karm.Math;
 
-import :style.values;
 import :layout.layout;
-import :layout.values;
 import :layout.positioned;
+import :layout.values;
+import :style.values;
 
 namespace Vaev::Layout {
 

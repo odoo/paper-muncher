@@ -4,9 +4,6 @@ module;
 
 export module Vaev.Engine:style.decls;
 
-import Karm.Math;
-import Karm.Logger;
-
 import :css;
 import :style.props;
 

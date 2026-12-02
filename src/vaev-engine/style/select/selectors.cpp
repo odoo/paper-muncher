@@ -3,7 +3,6 @@ export module Vaev.Engine:style.select.selectors;
 import Karm.Core;
 import Karm.I18n;
 
-import :dom.element;
 import :style.select.anb;
 import :style.select.pseudoClass;
 import :style.select.qualifiedName;

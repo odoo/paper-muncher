@@ -7,7 +7,6 @@ export module Vaev.Webdriver:driver;
 import Karm.Core;
 import Karm.Crypto;
 import Karm.Gfx;
-import Karm.Http;
 import Karm.Image;
 import Karm.Logger;
 import Karm.Ref;

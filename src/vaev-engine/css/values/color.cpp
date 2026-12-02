@@ -10,11 +10,10 @@ import Karm.Logger;
 
 import :css.lexer;
 import :css.parser;
-import :css.serializer;
 import :css.values.base;
 import :css.values.keywords;
-import :css.values.primitives;
 import :css.values.numeric;
+import :css.values.primitives;
 
 using namespace Karm;
 using namespace Karm::Literals;

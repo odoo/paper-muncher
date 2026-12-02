@@ -2,7 +2,6 @@ export module Vaev.Script:internalSlots;
 
 import Karm.Core;
 
-import :agent;
 import :completion;
 import :properties;
 import :value;

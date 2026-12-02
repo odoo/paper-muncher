@@ -1,8 +1,8 @@
 export module Vaev.Fetch:request;
 
+import Karm.Core;
 import Vaev.Idl;
 import Vaev.Script;
-import Karm.Core;
 
 import :headers;
 

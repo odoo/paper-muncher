@@ -9,11 +9,10 @@ import Karm.Diag;
 
 import :css;
 import :css.values;
-import :style.values;
-import :dom.element;
 import :style.select.anb;
 import :style.select.qualifiedName;
 import :style.select.selectors;
+import :style.values;
 
 using namespace Karm;
 using namespace Karm::Literals;

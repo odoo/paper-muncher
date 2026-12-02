@@ -1,13 +1,12 @@
 export module Vaev.Engine:layout.svg;
 
 import Karm.Core;
-import Karm.Gfx;
 import Karm.Math;
 
 import :dom.names;
 import :layout.base;
-import :style.props.base;
 import :style;
+import :style.props.base;
 import :style.values;
 
 using namespace Karm;

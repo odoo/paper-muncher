@@ -1,8 +1,8 @@
 #include <karm/entry>
 
-import Vaev.Script;
 import Karm.Core;
 import Karm.Gc;
+import Vaev.Script;
 
 using namespace Karm;
 using namespace Karm::Literals;

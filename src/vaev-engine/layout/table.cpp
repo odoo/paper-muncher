@@ -4,15 +4,15 @@ module;
 
 export module Vaev.Engine:layout.table;
 
-import Karm.Math;
 import Karm.Logger;
+import Karm.Math;
 
 import :dom.element;
 import :dom.names;
-import :style.values;
 import :layout.layout;
 import :layout.positioned;
 import :layout.values;
+import :style.values;
 
 namespace Vaev::Layout {
 

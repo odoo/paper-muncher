@@ -1,12 +1,12 @@
 export module Vaev.Engine:dom.document;
 
+import Karm.Font;
 import Karm.Gc;
 import Karm.Ref;
-import Karm.Font;
 import Karm.Sys;
 
-import :dom.node;
 import :dom.element;
+import :dom.node;
 import :style.props.base;
 import :style.props.registry;
 import :style.stylesheet;

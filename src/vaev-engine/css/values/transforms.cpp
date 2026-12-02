@@ -7,9 +7,8 @@ export module Vaev.Engine:css.values.transforms;
 import :css.lexer;
 import :css.parser;
 import :css.values.base;
-import :css.values.numeric;
 import :css.values.keywords;
-import :css.values.primitives;
+import :css.values.numeric;
 
 namespace Vaev::Css {
 

@@ -4,8 +4,6 @@ import Karm.Core;
 
 import :css.lexer;
 import :css.parser;
-import :css.serializer;
-import :css.values.base;
 import :css.values.primitives;
 
 using namespace Karm;

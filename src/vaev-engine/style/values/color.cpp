@@ -6,9 +6,9 @@ import Karm.Logger;
 
 import :css.values.color;
 import :css.values.numeric;
+import :style.values.base;
 import :style.values.keywords;
 import :style.values.numeric;
-import :style.values.base;
 
 using namespace Karm;
 using namespace Karm::Literals;

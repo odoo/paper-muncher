@@ -1,11 +1,8 @@
 export module Vaev.Fetch;
 
 import Karm.Core;
-import Vaev.Idl;
-import Vaev.Script;
 import Karm.Http;
-
-import :request;
+import Vaev.Idl;
 
 using namespace Karm;
 

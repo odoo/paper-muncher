@@ -3,10 +3,9 @@ export module Vaev.Engine:style.values.inlineLayout;
 import Karm.Core;
 
 import :css.values.inlineLayout;
-import :css.values.numeric;
+import :style.values.base;
 import :style.values.keywords;
 import :style.values.numeric;
-import :style.values.base;
 
 using namespace Karm;
 

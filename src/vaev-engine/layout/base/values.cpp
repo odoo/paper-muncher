@@ -1,11 +1,9 @@
 export module Vaev.Engine:layout.values;
 
-import Karm.Gfx;
 import Karm.Math;
-import Karm.Logger;
 
-import :style.values;
 import :layout.formating;
+import :style.values;
 
 namespace Vaev::Layout {
 

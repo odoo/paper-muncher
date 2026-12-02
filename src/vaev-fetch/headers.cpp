@@ -1,8 +1,7 @@
 export module Vaev.Fetch:headers;
 
-import Vaev.Idl;
-import Vaev.Script;
 import Karm.Core;
+import Vaev.Idl;
 using namespace Karm;
 
 namespace Vaev::Fetch {

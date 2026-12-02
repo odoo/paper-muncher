@@ -1,8 +1,8 @@
 export module Vaev.Engine:dom.node;
 
-import Vaev.Idl;
-import Karm.Ref;
 import Karm.Gc;
+import Karm.Ref;
+import Vaev.Idl;
 import :dom.tree;
 
 namespace Vaev::Dom {

@@ -4,9 +4,8 @@ import Karm.Core;
 import Karm.Gfx;
 
 import :dom.attr;
-import :dom.node;
 import :dom.names;
-import :dom.text;
+import :dom.node;
 import :dom.tokenList;
 import :style.counter;
 

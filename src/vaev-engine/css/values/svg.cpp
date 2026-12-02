@@ -6,8 +6,6 @@ export module Vaev.Engine:css.values.svg;
 
 import :css.values.base;
 import :css.values.color;
-import :css.values.keywords;
-import :css.values.primitives;
 
 using namespace Karm::Literals;
 

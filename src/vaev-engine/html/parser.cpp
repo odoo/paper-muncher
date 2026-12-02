@@ -1,15 +1,15 @@
 export module Vaev.Engine:html.parser;
 
-import Karm.Gc;
 import Karm.Debug;
+import Karm.Gc;
 import Karm.Logger;
 
+import :dom.comment;
 import :dom.document;
 import :dom.documentType;
 import :dom.element;
-import :dom.comment;
-import :html.token;
 import :html.lexer;
+import :html.token;
 
 namespace Vaev::Html {
 

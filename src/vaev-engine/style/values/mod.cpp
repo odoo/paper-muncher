@@ -2,6 +2,7 @@ export module Vaev.Engine:style.values;
 
 export import :style.values.align;
 export import :style.values.backgrounds;
+export import :style.values.base;
 export import :style.values.box;
 export import :style.values.breaks;
 export import :style.values.calc;
@@ -12,7 +13,6 @@ export import :style.values.display;
 export import :style.values.flexbox;
 export import :style.values.fonts;
 export import :style.values.gcpm;
-export import :style.values.base;
 export import :style.values.inlineLayout;
 export import :style.values.keywords;
 export import :style.values.lists;

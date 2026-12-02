@@ -2,17 +2,15 @@ export module Vaev.Engine:style.values.backgrounds;
 
 import Karm.Core;
 import Karm.Gfx;
-import Karm.Math;
 
 import :css.values.backgrounds;
 import :css.values.calc;
-import :css.values.numeric;
 import :css.values.images;
-import :style.values.numeric;
+import :css.values.numeric;
 import :css.values.unitValue;
-import :style.values.keywords;
-import :style.values.color;
 import :style.values.base;
+import :style.values.color;
+import :style.values.numeric;
 
 using namespace Vaev::Literals;
 using namespace Karm;
