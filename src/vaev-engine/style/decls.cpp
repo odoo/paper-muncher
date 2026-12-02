@@ -8,7 +8,7 @@ import Karm.Math;
 import Karm.Logger;
 
 import :css;
-import :props;
+import :style.props;
 
 namespace Vaev::Style {
 

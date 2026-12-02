@@ -7,7 +7,7 @@ import Karm.Math;
 import :css;
 import :css.values;
 import :style.values;
-import :props;
+import :style.props;
 import :style.stylesheet;
 
 using namespace Karm;

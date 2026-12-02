@@ -2,9 +2,9 @@ module;
 
 #include <karm/macros>
 
-export module Vaev.Engine:props.list;
+export module Vaev.Engine:style.props.list;
 
-import :props.base;
+import :style.props.base;
 import :style.values.keywords;
 import :style.values.primitives;
 

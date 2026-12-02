@@ -2,10 +2,10 @@ module;
 
 #include <karm/macros>
 
-export module Vaev.Engine:props.padding;
+export module Vaev.Engine:style.props.padding;
 
 import Karm.Core;
-import :props.base;
+import :style.props.base;
 import :css.parser;
 import :style.computed;
 
