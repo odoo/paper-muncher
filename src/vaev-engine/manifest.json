@@ -14,8 +14,8 @@
         "layout/builder",
         "loader",
         "paint",
-        "props",
         "style",
+        "style/props",
         "style/values",
         "style/select",
         "xml"

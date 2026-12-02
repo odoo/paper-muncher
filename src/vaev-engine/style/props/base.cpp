@@ -2,7 +2,7 @@ module;
 
 #include <karm/macros>
 
-export module Vaev.Engine:props.base;
+export module Vaev.Engine:style.props.base;
 
 import Karm.Core;
 import Karm.Logger;

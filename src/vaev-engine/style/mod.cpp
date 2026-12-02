@@ -1,5 +1,6 @@
 export module Vaev.Engine:style;
 
+export import :style.props;
 export import :style.values;
 
 export import :style.computer;

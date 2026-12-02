@@ -6,7 +6,7 @@ import Karm.Math;
 
 import :dom.names;
 import :layout.base;
-import :props.base;
+import :style.props.base;
 import :style;
 import :style.values;
 

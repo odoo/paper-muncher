@@ -2,10 +2,10 @@ module;
 
 #include <karm/macros>
 
-export module Vaev.Engine:props.background;
+export module Vaev.Engine:style.props.background;
 
 import Karm.Core;
-import :props.base;
+import :style.props.base;
 import :css.parser;
 import :style.computed;
 import :css.values.base;

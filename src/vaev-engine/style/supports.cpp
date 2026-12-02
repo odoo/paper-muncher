@@ -7,7 +7,7 @@ export module Vaev.Engine:style.supports;
 import Karm.Core;
 
 import :css;
-import :props;
+import :style.props;
 
 using namespace Karm;
 

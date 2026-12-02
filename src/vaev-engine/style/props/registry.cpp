@@ -1,32 +1,32 @@
-export module Vaev.Engine:props.registry;
+export module Vaev.Engine:style.props.registry;
 
 import Karm.Core;
 
-import :props.align;
-import :props.background;
-import :props.base;
-import :props.baseline;
-import :props.border;
-import :props.breaks;
-import :props.counter;
-import :props.display;
-import :props.flex;
-import :props.floats;
-import :props.fonts;
-import :props.list;
-import :props.margin;
-import :props.multicol;
-import :props.outline;
-import :props.overflow;
-import :props.padding;
-import :props.positioned;
-import :props.sizing;
-import :props.svg;
-import :props.table;
-import :props.text;
-import :props.transform;
-import :props.visibility;
-import :props.writing;
+import :style.props.align;
+import :style.props.background;
+import :style.props.base;
+import :style.props.baseline;
+import :style.props.border;
+import :style.props.breaks;
+import :style.props.counter;
+import :style.props.display;
+import :style.props.flex;
+import :style.props.floats;
+import :style.props.fonts;
+import :style.props.list;
+import :style.props.margin;
+import :style.props.multicol;
+import :style.props.outline;
+import :style.props.overflow;
+import :style.props.padding;
+import :style.props.positioned;
+import :style.props.sizing;
+import :style.props.svg;
+import :style.props.table;
+import :style.props.text;
+import :style.props.transform;
+import :style.props.visibility;
+import :style.props.writing;
 
 using namespace Karm;
 

@@ -2,11 +2,11 @@ module;
 
 #include <karm/macros>
 
-export module Vaev.Engine:props.fonts;
+export module Vaev.Engine:style.props.fonts;
 
 import Karm.Core;
-import :props.base;
-import :props.baseline;
+import :style.props.base;
+import :style.props.baseline;
 import :css.parser;
 import :style.computed;
 import :style.values.keywords;
