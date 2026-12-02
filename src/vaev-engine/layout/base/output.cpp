@@ -1,8 +1,7 @@
 export module Vaev.Engine:layout.output;
 
-import Karm.Math;
 import Karm.Core;
-import :style.values;
+import Karm.Math;
 import :layout.fragment;
 
 import :layout.breaks;

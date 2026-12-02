@@ -5,8 +5,6 @@ module;
 export module Vaev.Engine:style.props.list;
 
 import :style.props.base;
-import :style.values.keywords;
-import :style.values.primitives;
 
 using namespace Karm::Literals;
 

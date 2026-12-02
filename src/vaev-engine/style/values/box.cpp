@@ -3,7 +3,6 @@ export module Vaev.Engine:style.values.box;
 import Karm.Core;
 import Karm.Math;
 
-import :css.values.box;
 import :css.values.keywords;
 import :style.values.numeric;
 

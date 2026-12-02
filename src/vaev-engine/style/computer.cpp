@@ -5,8 +5,6 @@ import Karm.Font;
 import Karm.Gc;
 import Karm.Gfx;
 import Karm.Logger;
-import Karm.Math;
-import Karm.Ref;
 
 import :dom.document;
 import :dom.element;
@@ -18,7 +16,6 @@ import :style.layers;
 import :style.mpc;
 import :style.ruleIndex;
 import :style.stylesheet;
-import :style.values.keywords;
 import :style.values.primitives;
 
 namespace Vaev::Style {

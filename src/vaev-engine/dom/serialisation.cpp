@@ -3,10 +3,10 @@ export module Vaev.Engine:dom.serialisation;
 import Karm.Core;
 import Karm.Gc;
 
-import :dom.element;
 import :dom.comment;
 import :dom.document;
 import :dom.documentType;
+import :dom.element;
 
 using namespace Karm;
 

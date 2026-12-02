@@ -5,8 +5,8 @@ module;
 export module Vaev.Engine:style.props.base;
 
 import Karm.Core;
-import Karm.Logger;
 import Karm.Debug;
+import Karm.Logger;
 import :css.parser;
 import :style.computed;
 import :style.viewport;

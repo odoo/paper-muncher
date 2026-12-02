@@ -5,9 +5,9 @@ import Vaev.Idl;
 
 import :agent;
 import :completion;
+import :internalSlots;
 import :properties;
 import :value;
-import :internalSlots;
 
 using namespace Karm;
 

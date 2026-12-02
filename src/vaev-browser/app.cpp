@@ -1,19 +1,17 @@
 export module Vaev.Browser:app;
 
-import Mdi;
 import Karm.App;
 import Karm.Gc;
-import Karm.Http;
-import Karm.Kira;
-import Karm.Ref;
-import Karm.Sys;
-import Karm.Math;
-import Karm.Ui;
 import Karm.Gfx;
+import Karm.Kira;
+import Karm.Math;
+import Karm.Ref;
+import Karm.Ui;
+import Mdi;
 import Vaev.Engine;
 import Vaev.View;
-import :inspect;
 import :dialogs;
+import :inspect;
 import :model;
 
 using namespace Karm::Literals;

@@ -8,7 +8,6 @@ import Karm.Core;
 
 import :css;
 import :css.values;
-import :dom.element;
 import :style.select.pseudoClass;
 import :style.select.qualifiedName;
 import :style.select.selectors;

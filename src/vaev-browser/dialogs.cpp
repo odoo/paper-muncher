@@ -1,9 +1,7 @@
 export module Vaev.Browser:dialogs;
 
 import Karm.Core;
-import Karm.Gc;
 import Karm.Gfx;
-import Karm.Kira;
 import Karm.Print;
 import Karm.Print.Dialog;
 import Karm.Ui;

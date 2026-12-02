@@ -6,8 +6,8 @@ import Karm.Gfx;
 import :css.values.fonts;
 import :css.values.keywords;
 import :css.values.numeric;
-import :style.values.numeric;
 import :style.values.base;
+import :style.values.numeric;
 
 using namespace Karm;
 

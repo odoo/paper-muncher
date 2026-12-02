@@ -1,14 +1,11 @@
 export module Vaev.Engine:style.cascaded;
 
 import Karm.Core;
-import Karm.Gfx;
-import Karm.Math;
 
 import :css;
-import :css.values;
-import :style.values;
 import :style.props;
 import :style.stylesheet;
+import :style.values;
 
 using namespace Karm;
 

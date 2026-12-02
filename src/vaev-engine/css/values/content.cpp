@@ -12,7 +12,6 @@ import :css.values.base;
 import :css.values.gcpm;
 import :css.values.keywords;
 import :css.values.lists;
-import :css.values.primitives;
 
 using namespace Karm;
 

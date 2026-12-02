@@ -1,8 +1,7 @@
 #include <karm/test>
 
-import Karm.Print;
-import Vaev.Engine;
 import Karm.Math;
+import Vaev.Engine;
 
 using namespace Karm;
 using namespace Karm::Math::Literals;

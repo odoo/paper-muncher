@@ -9,8 +9,8 @@ import Karm.Gc;
 import Karm.Logger;
 import Karm.Xml;
 
-import :dom.document;
 import :dom.comment;
+import :dom.document;
 import :dom.documentType;
 
 using namespace Karm;

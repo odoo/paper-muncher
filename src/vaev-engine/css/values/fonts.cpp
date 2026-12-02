@@ -4,14 +4,10 @@ module;
 
 export module Vaev.Engine:css.values.fonts;
 
-import Karm.Gfx;
-
 import :css.lexer;
 import :css.parser;
-import :css.serializer;
 import :css.values.base;
 import :css.values.keywords;
-import :css.values.primitives;
 import :css.values.numeric;
 
 namespace Vaev::Css {

@@ -6,9 +6,8 @@ import Karm.Math;
 import :css.values.numeric;
 import :css.values.transforms;
 import :style.values.backgrounds;
-import :style.values.numeric;
-import :style.values.keywords;
 import :style.values.base;
+import :style.values.numeric;
 
 using namespace Karm::Math::Literals;
 

@@ -2,9 +2,7 @@
 
 import Karm.Cli;
 import Karm.Debug;
-import Karm.Gc;
 import Karm.Http;
-import Karm.Logger;
 import Karm.Sys;
 import Karm.Ui;
 

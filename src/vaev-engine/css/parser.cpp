@@ -1,6 +1,5 @@
 export module Vaev.Engine:css.parser;
 
-import Karm.Logger;
 import Karm.Diag;
 
 import :css.lexer;

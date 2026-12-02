@@ -5,14 +5,12 @@ module;
 export module Vaev.Engine:style.props.background;
 
 import Karm.Core;
-import :style.props.base;
 import :css.parser;
-import :style.computed;
-import :css.values.base;
-import :css.values.primitives;
 import :css.values.backgrounds;
+import :css.values.base;
+import :style.computed;
+import :style.props.base;
 import :style.values.backgrounds;
-import :style.values.keywords;
 
 using namespace Karm;
 using namespace Karm::Literals;

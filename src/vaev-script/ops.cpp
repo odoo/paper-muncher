@@ -11,7 +11,6 @@ import :agent;
 import :completion;
 import :properties;
 import :value;
-import :object;
 
 namespace Vaev::Script {
 

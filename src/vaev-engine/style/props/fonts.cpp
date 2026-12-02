@@ -5,11 +5,10 @@ module;
 export module Vaev.Engine:style.props.fonts;
 
 import Karm.Core;
-import :style.props.base;
-import :style.props.baseline;
 import :css.parser;
 import :style.computed;
-import :style.values.keywords;
+import :style.props.base;
+import :style.props.baseline;
 
 using namespace Karm;
 using namespace Karm::Literals;

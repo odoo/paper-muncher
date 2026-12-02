@@ -8,8 +8,8 @@ import Karm.Core;
 import Karm.Logger;
 
 import :dom.element;
-import :style.origin;
 import :style.decls;
+import :style.origin;
 
 namespace Vaev::Style {
 

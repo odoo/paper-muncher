@@ -5,9 +5,9 @@ import Karm.Core;
 import :css.values.calc;
 import :css.values.numeric;
 import :css.values.unitValue;
+import :style.values.base;
 import :style.values.calc;
 import :style.values.unitValue;
-import :style.values.base;
 
 using namespace Karm;
 

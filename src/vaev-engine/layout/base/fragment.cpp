@@ -4,9 +4,8 @@ import Karm.Core;
 import Karm.Font;
 import Karm.Math;
 
-import :layout.length;
-import :style.values.numeric;
 import :layout.box;
+import :layout.length;
 
 using namespace Karm;
 using namespace Karm::Literals;

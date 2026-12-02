@@ -1,7 +1,6 @@
 export module Vaev.Engine:layout.sizing;
 
 import :layout.input;
-import :layout.formating;
 import :layout.layout;
 import :layout.values;
 

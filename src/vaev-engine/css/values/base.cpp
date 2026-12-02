@@ -8,7 +8,6 @@ import Karm.Core;
 
 import :css.lexer;
 import :css.parser;
-import :css.serializer;
 
 using namespace Karm;
 

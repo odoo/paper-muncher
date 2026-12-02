@@ -1,14 +1,12 @@
 export module Vaev.Engine:css.values.images;
 
-import Karm.Ref;
 import Karm.Gfx;
 import Karm.Math;
+import Karm.Ref;
 
 import :css.parser;
 import :css.values.base;
 import :css.values.color;
-import :css.values.keywords;
-import :css.values.primitives;
 import :css.values.numeric;
 
 namespace Vaev::Css {
