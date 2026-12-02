@@ -261,7 +261,19 @@ export struct BackgroundProperty : Property {
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
             Value value;
-            value.color = try$(parseValue<Css::Color>(c));
+
+            // FIXME: Only the background color is parsed, the other components of the shorthand are ignored.
+            while (not c.ended()) {
+                auto save = c;
+                if (auto color = parseValue<Css::Color>(c)) {
+                    value.color = color.take();
+                    break;
+                }
+                c = save;
+                c.next();
+            }
+            c.next(c.rem());
+
             return Ok(makeRc<BackgroundProperty>(self(), std::move(value)));
         }
     };
