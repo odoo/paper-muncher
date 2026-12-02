@@ -222,7 +222,7 @@ export struct PageAreaRule {
             if (prop->isBogusProperty())
                 continue;
 
-            if (prop->isShorthandProperty()) {
+            if (prop->isExpandableProperty()) {
                 for (auto& longhand : prop->expand(registry, parent, child)) {
                     longhand->apply(parent, child, cx);
                 }

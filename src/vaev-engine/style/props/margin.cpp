@@ -206,6 +206,20 @@ export struct MarginProperty : Property {
     }
 };
 
+static Rc<Property> _physicalMargin(RegisteredPropertySet& registry, PhysicalSide side, MarginTopProperty::Value value) {
+    switch (side) {
+    case PhysicalSide::TOP:
+        return makeRc<MarginTopProperty>(registry.resolveRegistration(Properties::MARGIN_TOP, {}).expect(), std::move(value));
+    case PhysicalSide::RIGHT:
+        return makeRc<MarginRightProperty>(registry.resolveRegistration(Properties::MARGIN_RIGHT, {}).expect(), std::move(value));
+    case PhysicalSide::BOTTOM:
+        return makeRc<MarginBottomProperty>(registry.resolveRegistration(Properties::MARGIN_BOTTOM, {}).expect(), std::move(value));
+    case PhysicalSide::LEFT:
+        return makeRc<MarginLeftProperty>(registry.resolveRegistration(Properties::MARGIN_LEFT, {}).expect(), std::move(value));
+    }
+    unreachable();
+}
+
 // https://drafts.csswg.org/css-logical/#propdef-margin-inline-start
 export struct MarginInlineStartProperty : Property {
     using Value = MarginTopProperty::Value;
@@ -218,7 +232,7 @@ export struct MarginInlineStartProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginInlineStartProperty>(self(), specifyValue<Value>(c.margin->start));
+            return makeRc<MarginInlineStartProperty>(self(), specifyValue<Value>(logicalInset(*c.margin, LogicalSide::INLINE_START, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -231,10 +245,9 @@ export struct MarginInlineStartProperty : Property {
     MarginInlineStartProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginLeftProperty>(registry.resolveRegistration(Properties::MARGIN_LEFT, {}).expect(), _value),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::INLINE_START, child.writingMode, child.direction), _value),
         };
     }
 
@@ -259,7 +272,7 @@ export struct MarginInlineEndProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginInlineEndProperty>(self(), specifyValue<Value>(c.margin->end));
+            return makeRc<MarginInlineEndProperty>(self(), specifyValue<Value>(logicalInset(*c.margin, LogicalSide::INLINE_END, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -272,10 +285,9 @@ export struct MarginInlineEndProperty : Property {
     MarginInlineEndProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginRightProperty>(registry.resolveRegistration(Properties::MARGIN_RIGHT, {}).expect(), _value),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::INLINE_END, child.writingMode, child.direction), _value),
         };
     }
 
@@ -300,7 +312,13 @@ export struct MarginInlineProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginInlineProperty>(self(), Value{specifyValue<MarginTopProperty::Value>(c.margin->start), specifyValue<MarginTopProperty::Value>(c.margin->end)});
+            return makeRc<MarginInlineProperty>(
+                self(),
+                Value{
+                    specifyValue<MarginTopProperty::Value>(logicalInset(*c.margin, LogicalSide::INLINE_START, c.writingMode, c.direction)),
+                    specifyValue<MarginTopProperty::Value>(logicalInset(*c.margin, LogicalSide::INLINE_END, c.writingMode, c.direction)),
+                }
+            );
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -313,11 +331,10 @@ export struct MarginInlineProperty : Property {
     MarginInlineProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginLeftProperty>(registry.resolveRegistration(Properties::MARGIN_LEFT, {}).expect(), _value.v0),
-            makeRc<MarginRightProperty>(registry.resolveRegistration(Properties::MARGIN_RIGHT, {}).expect(), _value.v1),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::INLINE_START, child.writingMode, child.direction), _value.v0),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::INLINE_END, child.writingMode, child.direction), _value.v1),
         };
     }
 
@@ -338,7 +355,7 @@ export struct MarginBlockStartProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginBlockStartProperty>(self(), specifyValue<Value>(c.margin->top));
+            return makeRc<MarginBlockStartProperty>(self(), specifyValue<Value>(logicalInset(*c.margin, LogicalSide::BLOCK_START, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -351,10 +368,9 @@ export struct MarginBlockStartProperty : Property {
     MarginBlockStartProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginTopProperty>(registry.resolveRegistration(Properties::MARGIN_TOP, {}).expect(), _value),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::BLOCK_START, child.writingMode, child.direction), _value),
         };
     }
 
@@ -379,7 +395,7 @@ export struct MarginBlockEndProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginBlockEndProperty>(self(), specifyValue<Value>(c.margin->bottom));
+            return makeRc<MarginBlockEndProperty>(self(), specifyValue<Value>(logicalInset(*c.margin, LogicalSide::BLOCK_END, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -392,10 +408,9 @@ export struct MarginBlockEndProperty : Property {
     MarginBlockEndProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginBottomProperty>(registry.resolveRegistration(Properties::MARGIN_BOTTOM, {}).expect(), _value),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::BLOCK_END, child.writingMode, child.direction), _value),
         };
     }
 
@@ -420,7 +435,13 @@ export struct MarginBlockProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<MarginBlockProperty>(self(), Value{specifyValue<MarginTopProperty::Value>(c.margin->top), specifyValue<MarginTopProperty::Value>(c.margin->bottom)});
+            return makeRc<MarginBlockProperty>(
+                self(),
+                Value{
+                    specifyValue<MarginTopProperty::Value>(logicalInset(*c.margin, LogicalSide::BLOCK_START, c.writingMode, c.direction)),
+                    specifyValue<MarginTopProperty::Value>(logicalInset(*c.margin, LogicalSide::BLOCK_END, c.writingMode, c.direction)),
+                }
+            );
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -433,11 +454,10 @@ export struct MarginBlockProperty : Property {
     MarginBlockProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<MarginTopProperty>(registry.resolveRegistration(Properties::MARGIN_TOP, {}).expect(), _value.v0),
-            makeRc<MarginBottomProperty>(registry.resolveRegistration(Properties::MARGIN_BOTTOM, {}).expect(), _value.v1),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::BLOCK_START, child.writingMode, child.direction), _value.v0),
+            _physicalMargin(registry, toPhysicalSide(LogicalSide::BLOCK_END, child.writingMode, child.direction), _value.v1),
         };
     }
 

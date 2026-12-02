@@ -110,6 +110,36 @@ export RegisteredPropertySet const& defaultRegistry() {
 
         registry.registerProperty<BorderWidthProperty>();
 
+        // Borders – Logical
+        registry.registerProperty<BorderBlockStartColorProperty>();
+        registry.registerProperty<BorderBlockEndColorProperty>();
+        registry.registerProperty<BorderBlockColorProperty>();
+        registry.registerProperty<BorderBlockStartStyleProperty>();
+        registry.registerProperty<BorderBlockEndStyleProperty>();
+        registry.registerProperty<BorderBlockStyleProperty>();
+        registry.registerProperty<BorderBlockStartWidthProperty>();
+        registry.registerProperty<BorderBlockEndWidthProperty>();
+        registry.registerProperty<BorderBlockWidthProperty>();
+        registry.registerProperty<BorderBlockStartProperty>();
+        registry.registerProperty<BorderBlockEndProperty>();
+        registry.registerProperty<BorderBlockProperty>();
+        registry.registerProperty<BorderInlineStartColorProperty>();
+        registry.registerProperty<BorderInlineEndColorProperty>();
+        registry.registerProperty<BorderInlineColorProperty>();
+        registry.registerProperty<BorderInlineStartStyleProperty>();
+        registry.registerProperty<BorderInlineEndStyleProperty>();
+        registry.registerProperty<BorderInlineStyleProperty>();
+        registry.registerProperty<BorderInlineStartWidthProperty>();
+        registry.registerProperty<BorderInlineEndWidthProperty>();
+        registry.registerProperty<BorderInlineWidthProperty>();
+        registry.registerProperty<BorderInlineStartProperty>();
+        registry.registerProperty<BorderInlineEndProperty>();
+        registry.registerProperty<BorderInlineProperty>();
+        registry.registerProperty<BorderStartStartRadiusProperty>();
+        registry.registerProperty<BorderStartEndRadiusProperty>();
+        registry.registerProperty<BorderEndStartRadiusProperty>();
+        registry.registerProperty<BorderEndEndRadiusProperty>();
+
         // Table Borders
         registry.registerProperty<BorderCollapseProperty>();
         registry.registerProperty<BorderSpacingProperty>();
@@ -191,6 +221,10 @@ export RegisteredPropertySet const& defaultRegistry() {
         registry.registerProperty<PaddingLeftProperty>();
         registry.registerProperty<PaddingInlineStartProperty>();
         registry.registerProperty<PaddingInlineEndProperty>();
+        registry.registerProperty<PaddingInlineProperty>();
+        registry.registerProperty<PaddingBlockStartProperty>();
+        registry.registerProperty<PaddingBlockEndProperty>();
+        registry.registerProperty<PaddingBlockProperty>();
         registry.registerProperty<PaddingProperty>();
 
         // Positioning

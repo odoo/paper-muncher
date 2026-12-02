@@ -330,7 +330,7 @@ export struct PageRule {
             if (prop->isBogusProperty())
                 continue;
 
-            if (prop->isShorthandProperty()) {
+            if (prop->isExpandableProperty()) {
                 for (auto& longhand : prop->expand(registry, *c.style, *c.style)) {
                     longhand->apply(*c.style, *c.style, cx);
                 }

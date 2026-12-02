@@ -155,15 +155,12 @@ struct Box : Meta::NoCopy {
     // https://www.w3.org/TR/css-display-3/#formatting-context
     // Unless otherwise specified, however, establishing a new formatting context creates an independent formatting
     // context.
-    // NOTE: 'overflow-block' and 'overflow-inline' are stored apart from 'overflow-x' and 'overflow-y'.
     bool establishesBlockFormatingContext() const {
         return isRemovedFromFlow() or
                isReplaced() or
                style->display != Style::Display::Inside::FLOW or
                style->overflows.x != Keywords::VISIBLE or
-               style->overflows.y != Keywords::VISIBLE or
-               style->overflows.block != Keywords::VISIBLE or
-               style->overflows.inline_ != Keywords::VISIBLE;
+               style->overflows.y != Keywords::VISIBLE;
     }
 
     // https://www.w3.org/TR/CSS22/zindex.html

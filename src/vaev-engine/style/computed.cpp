@@ -143,8 +143,6 @@ export struct ComputedValues {
     struct Overflows {
         Overflow x = Keywords::VISIBLE;
         Overflow y = Keywords::VISIBLE;
-        Overflow block = Keywords::VISIBLE;
-        Overflow inline_ = Keywords::VISIBLE;
     };
 
     Cow<Gaps> gaps;

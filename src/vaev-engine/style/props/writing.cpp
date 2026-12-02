@@ -22,6 +22,10 @@ export struct WritingModeProperty : Property {
         Registration()
             : Property::Registration(Properties::WRITING_MODE, INHERITED) {}
 
+        ComputationPhase computationPhase() const override {
+            return ComputationPhase::WRITING_MODE;
+        }
+
         InitialValue initialValue() const override {
             return "horizontal-tb"s;
         }
@@ -64,6 +68,10 @@ export struct DirectionProperty : Property {
     struct Registration : Property::Registration {
         Registration()
             : Property::Registration(Properties::DIRECTION, {INHERITED, ALL_EXCLUDED}) {}
+
+        ComputationPhase computationPhase() const override {
+            return ComputationPhase::WRITING_MODE;
+        }
 
         InitialValue initialValue() const override {
             return "ltr"s;

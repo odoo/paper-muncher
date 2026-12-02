@@ -166,6 +166,21 @@ export struct PaddingLeftProperty : Property {
     }
 };
 
+static Rc<Property> _physicalPadding(RegisteredPropertySet& registry, PhysicalSide side, Css::LengthPercentage value) {
+    switch (side) {
+    case PhysicalSide::TOP:
+        return makeRc<PaddingTopProperty>(registry.resolveRegistration(Properties::PADDING_TOP, {}).expect(), std::move(value));
+    case PhysicalSide::RIGHT:
+        return makeRc<PaddingRightProperty>(registry.resolveRegistration(Properties::PADDING_RIGHT, {}).expect(), std::move(value));
+    case PhysicalSide::BOTTOM:
+        return makeRc<PaddingBottomProperty>(registry.resolveRegistration(Properties::PADDING_BOTTOM, {}).expect(), std::move(value));
+    case PhysicalSide::LEFT:
+        return makeRc<PaddingLeftProperty>(registry.resolveRegistration(Properties::PADDING_LEFT, {}).expect(), std::move(value));
+    }
+    unreachable();
+}
+
+// https://drafts.csswg.org/css-logical/#propdef-padding-inline-start
 export struct PaddingInlineStartProperty : Property {
     using Value = Css::LengthPercentage;
 
@@ -177,7 +192,7 @@ export struct PaddingInlineStartProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<PaddingInlineStartProperty>(self(), specifyValue<Value>(c.padding->start));
+            return makeRc<PaddingInlineStartProperty>(self(), specifyValue<Value>(logicalInset(*c.padding, LogicalSide::INLINE_START, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -190,10 +205,9 @@ export struct PaddingInlineStartProperty : Property {
     PaddingInlineStartProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<PaddingLeftProperty>(registry.resolveRegistration(Properties::PADDING_LEFT, {}).expect(), _value),
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::INLINE_START, child.writingMode, child.direction), _value),
         };
     }
 
@@ -206,6 +220,7 @@ export struct PaddingInlineStartProperty : Property {
     }
 };
 
+// https://drafts.csswg.org/css-logical/#propdef-padding-inline-end
 export struct PaddingInlineEndProperty : Property {
     using Value = Css::LengthPercentage;
 
@@ -217,7 +232,7 @@ export struct PaddingInlineEndProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<PaddingInlineEndProperty>(self(), specifyValue<Value>(c.padding->end));
+            return makeRc<PaddingInlineEndProperty>(self(), specifyValue<Value>(logicalInset(*c.padding, LogicalSide::INLINE_END, c.writingMode, c.direction)));
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -230,15 +245,180 @@ export struct PaddingInlineEndProperty : Property {
     PaddingInlineEndProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    // FIXME: Take writing mode into account
-    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues&) const override {
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
         return {
-            makeRc<PaddingRightProperty>(registry.resolveRegistration(Properties::PADDING_RIGHT, {}).expect(), _value),
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::INLINE_END, child.writingMode, child.direction), _value),
         };
     }
 
     Res<> serialize(Io::TextWriter& w) const override {
         return Css::serializeValue(w, _value);
+    }
+
+    void repr(Io::Emit& e) const override {
+        e("{}", _value);
+    }
+};
+
+// https://drafts.csswg.org/css-logical/#propdef-padding-inline
+export struct PaddingInlineProperty : Property {
+    using Value = Pair<Css::LengthPercentage>;
+
+    struct Registration : Property::Registration {
+        Registration() : Property::Registration(Properties::PADDING_INLINE, LOGICAL) {}
+
+        InitialValue initialValue() const override {
+            return "0"s;
+        }
+
+        Rc<Property> load(ComputedValues const& c) const override {
+            return makeRc<PaddingInlineProperty>(
+                self(),
+                Value{
+                    specifyValue<Css::LengthPercentage>(logicalInset(*c.padding, LogicalSide::INLINE_START, c.writingMode, c.direction)),
+                    specifyValue<Css::LengthPercentage>(logicalInset(*c.padding, LogicalSide::INLINE_END, c.writingMode, c.direction)),
+                }
+            );
+        }
+
+        Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
+            return Ok(makeRc<PaddingInlineProperty>(self(), try$(parseValue<Value>(c))));
+        }
+    };
+
+    Value _value;
+
+    PaddingInlineProperty(Rc<Property::Registration> registration, Value value)
+        : Property(registration), _value(std::move(value)) {}
+
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        return {
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::INLINE_START, child.writingMode, child.direction), _value.v0),
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::INLINE_END, child.writingMode, child.direction), _value.v1),
+        };
+    }
+
+    void repr(Io::Emit& e) const override {
+        e("{}", _value);
+    }
+};
+
+// https://drafts.csswg.org/css-logical/#propdef-padding-block-start
+export struct PaddingBlockStartProperty : Property {
+    using Value = Css::LengthPercentage;
+
+    struct Registration : Property::Registration {
+        Registration() : Property::Registration(Properties::PADDING_BLOCK_START, LOGICAL) {}
+
+        InitialValue initialValue() const override {
+            return "0"s;
+        }
+
+        Rc<Property> load(ComputedValues const& c) const override {
+            return makeRc<PaddingBlockStartProperty>(self(), specifyValue<Value>(logicalInset(*c.padding, LogicalSide::BLOCK_START, c.writingMode, c.direction)));
+        }
+
+        Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
+            return Ok(makeRc<PaddingBlockStartProperty>(self(), try$(parseValue<Value>(c))));
+        }
+    };
+
+    Value _value;
+
+    PaddingBlockStartProperty(Rc<Property::Registration> registration, Value value)
+        : Property(registration), _value(std::move(value)) {}
+
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        return {
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::BLOCK_START, child.writingMode, child.direction), _value),
+        };
+    }
+
+    Res<> serialize(Io::TextWriter& w) const override {
+        return Css::serializeValue(w, _value);
+    }
+
+    void repr(Io::Emit& e) const override {
+        e("{}", _value);
+    }
+};
+
+// https://drafts.csswg.org/css-logical/#propdef-padding-block-end
+export struct PaddingBlockEndProperty : Property {
+    using Value = Css::LengthPercentage;
+
+    struct Registration : Property::Registration {
+        Registration() : Property::Registration(Properties::PADDING_BLOCK_END, LOGICAL) {}
+
+        InitialValue initialValue() const override {
+            return "0"s;
+        }
+
+        Rc<Property> load(ComputedValues const& c) const override {
+            return makeRc<PaddingBlockEndProperty>(self(), specifyValue<Value>(logicalInset(*c.padding, LogicalSide::BLOCK_END, c.writingMode, c.direction)));
+        }
+
+        Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
+            return Ok(makeRc<PaddingBlockEndProperty>(self(), try$(parseValue<Value>(c))));
+        }
+    };
+
+    Value _value;
+
+    PaddingBlockEndProperty(Rc<Property::Registration> registration, Value value)
+        : Property(registration), _value(std::move(value)) {}
+
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        return {
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::BLOCK_END, child.writingMode, child.direction), _value),
+        };
+    }
+
+    Res<> serialize(Io::TextWriter& w) const override {
+        return Css::serializeValue(w, _value);
+    }
+
+    void repr(Io::Emit& e) const override {
+        e("{}", _value);
+    }
+};
+
+// https://drafts.csswg.org/css-logical/#propdef-padding-block
+export struct PaddingBlockProperty : Property {
+    using Value = Pair<Css::LengthPercentage>;
+
+    struct Registration : Property::Registration {
+        Registration() : Property::Registration(Properties::PADDING_BLOCK, LOGICAL) {}
+
+        InitialValue initialValue() const override {
+            return "0"s;
+        }
+
+        Rc<Property> load(ComputedValues const& c) const override {
+            return makeRc<PaddingBlockProperty>(
+                self(),
+                Value{
+                    specifyValue<Css::LengthPercentage>(logicalInset(*c.padding, LogicalSide::BLOCK_START, c.writingMode, c.direction)),
+                    specifyValue<Css::LengthPercentage>(logicalInset(*c.padding, LogicalSide::BLOCK_END, c.writingMode, c.direction)),
+                }
+            );
+        }
+
+        Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
+            return Ok(makeRc<PaddingBlockProperty>(self(), try$(parseValue<Value>(c))));
+        }
+    };
+
+    Value _value;
+
+    PaddingBlockProperty(Rc<Property::Registration> registration, Value value)
+        : Property(registration), _value(std::move(value)) {}
+
+    Longhands expand(RegisteredPropertySet& registry, ComputedValues const&, ComputedValues& child) const override {
+        return {
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::BLOCK_START, child.writingMode, child.direction), _value.v0),
+            _physicalPadding(registry, toPhysicalSide(LogicalSide::BLOCK_END, child.writingMode, child.direction), _value.v1),
+        };
     }
 
     void repr(Io::Emit& e) const override {
