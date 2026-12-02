@@ -504,6 +504,10 @@ struct DeferredProperty : Property {
         eatWhitespace(cursor);
 
         auto prop = registration->parse(cursor);
+        eatWhitespace(cursor);
+        if (not cursor.ended())
+            prop = Error::invalidData("unexpected token after property value");
+
         if (not prop and debugProperties)
             logWarn("failed to parse declaration: {}: {}: {}", registration->name, prop, out);
 
@@ -682,11 +686,11 @@ export struct RegisteredPropertySet {
     enum struct Options : u8 {
         GENERATE_BOGUS = 1 << 0,
         GENERATE_CUSTOM_PROPERTY = 1 << 1,
-        DEFER_UNPARSABLE = 1 << 2,
+        DEFER_SUBSTITUTION = 1 << 2,
         ALLOW_DEFAULTING = 1 << 3,
         ALLOW_TOGGLE = 1 << 4,
 
-        TOP_LEVEL = GENERATE_BOGUS | GENERATE_CUSTOM_PROPERTY | DEFER_UNPARSABLE | ALLOW_DEFAULTING | ALLOW_TOGGLE,
+        TOP_LEVEL = GENERATE_BOGUS | GENERATE_CUSTOM_PROPERTY | DEFER_SUBSTITUTION | ALLOW_DEFAULTING | ALLOW_TOGGLE,
     };
 
     using enum Options;
@@ -807,6 +811,8 @@ export struct RegisteredPropertySet {
             value = Default::INHERIT;
         } else if (content.skip(Css::Token::ident("unset"))) {
             value = Default::UNSET;
+        } else if (content.skip(Css::Token::ident("revert"))) {
+            value = Default::REVERT;
         } else {
             return Error::invalidData("unknown declaration");
         }
@@ -853,6 +859,11 @@ export struct RegisteredPropertySet {
             }
         }
 
+        if (options.has(DEFER_SUBSTITUTION) and
+            not registration->flags.has(Property::CUSTOM_PROPERTY) and
+            Css::containsValidVar(content))
+            return Ok(_deferProperty(registration, content));
+
         if (options.has(ALLOW_TOGGLE)) {
             if (auto toggle = _parseToggle(registration, cursor)) {
                 eatWhitespace(cursor);
@@ -866,10 +877,6 @@ export struct RegisteredPropertySet {
         eatWhitespace(cursor);
         if (not cursor.ended())
             maybeProp = Error::invalidData("unexpected token after property value");
-
-        if (options.has(DEFER_UNPARSABLE) and not maybeProp) {
-            return Ok(_deferProperty(registration, content));
-        }
 
         if (options.has(GENERATE_BOGUS) and not maybeProp) {
             auto registration = makeRc<BogusProperty::Registration>(propertyName);
