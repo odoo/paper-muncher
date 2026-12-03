@@ -26,7 +26,7 @@ export struct BlockFormattingContext {
         return sizes;
     }
 
-    // https://www.w3.org/TR/CSS22/visudet.html#Computing_widths_and_margins
+    // https://www.w3.org/TR/CSS22/visudet.html#blockwidth
     static Vec2Au solveInlineMargins(Opt<Au> inlineSize, Au inlineCb, Opt<Au> inlineStartMargin, Opt<Au> inlineEndMargin) {
         // NOTE: inlineSize := 'border-left-width' + 'padding-left' + 'width' + 'padding-right' + 'border-right-width'
 
@@ -42,8 +42,8 @@ export struct BlockFormattingContext {
             // ignored and the value is calculated so as to make the equality true.
             // If the value of 'direction' is 'rtl', this happens to 'margin-left' instead.
             return {
-                inlineCb - *inlineSize - *inlineEndMargin,
-                *inlineEndMargin,
+                *inlineStartMargin,
+                inlineCb - *inlineSize - *inlineStartMargin,
             };
         }
 
@@ -336,7 +336,7 @@ export struct BlockFormattingContext {
                     }
 
                     auto size = LogicalSize{
-                        input.metrics.size.inline_.unwrapOr(autoInlineSize + metrics.paddings.inlineEnd + metrics.borders.inlineEnd),
+                        input.metrics.size.inline_.unwrapOr(autoInlineSize),
                         input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
                     };
 
@@ -384,7 +384,6 @@ export struct BlockFormattingContext {
                 .blockStart = childSpecifiedMargins.blockStart.unwrapOr(0_au),
                 .blockEnd = childSpecifiedMargins.blockEnd.unwrapOr(0_au),
             };
-
 
             Vec2Au childOffset = cursor + Vec2Au{usedMargins.inlineStart, 0_au};
 
@@ -462,7 +461,7 @@ export struct BlockFormattingContext {
 
         if (opportunity and not opportunity->inner) {
             auto size = LogicalSize{
-                input.metrics.size.inline_.unwrapOr(autoInlineSize + metrics.paddings.inlineEnd + metrics.borders.inlineEnd),
+                input.metrics.size.inline_.unwrapOr(autoInlineSize),
                 input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
             };
 
@@ -497,7 +496,7 @@ export struct BlockFormattingContext {
         auto finalBreakAfter = max(previousBreakAfter, box.style->break_->after);
 
         auto size = LogicalSize{
-            input.metrics.size.inline_.unwrapOr(autoInlineSize + metrics.paddings.inlineEnd + metrics.borders.inlineEnd),
+            input.metrics.size.inline_.unwrapOr(autoInlineSize),
             input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
         };
 
