@@ -132,14 +132,14 @@ export using Hue = Union<Number, Angle>;
 // <alpha-value> = <number> | <percentage>
 export using AlphaValue = Union<Number, Percentage>;
 
+export using ColorComponent = Union<Number, Percentage, Keywords::None>;
+export using HueComponent = Meta::ListFlatten<Union<Hue, Keywords::None>>;
+export using AlphaComponent = Meta::ListFlatten<Union<AlphaValue, Keywords::None>>;
+
 // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
 export struct Oklch {
-    using Component = Union<Percentage, Number, Keywords::None>;
-    using HueComponent = Meta::ListFlatten<Union<Hue, Keywords::None>>;
-    using AlphaComponent = Meta::ListFlatten<Union<AlphaValue, Keywords::None>>;
-
-    Component lightness;
-    Component chroma;
+    ColorComponent lightness;
+    ColorComponent chroma;
     HueComponent hue;
     Opt<AlphaComponent> alpha;
 
@@ -148,11 +148,66 @@ export struct Oklch {
     }
 };
 
+// https://drafts.csswg.org/css-color-4/#rgb-functions
+export struct Rgb {
+    ColorComponent red;
+    ColorComponent green;
+    ColorComponent blue;
+    Opt<AlphaComponent> alpha;
+
+    void repr(Io::Emit& e) const {
+        e("(rgb {} {} {} {})", red, green, blue, alpha);
+    }
+};
+
+// https://drafts.csswg.org/css-color-4/#color-function
+export struct PredefinedColor {
+    // <predefined-rgb> = srgb | srgb-linear | display-p3 | display-p3-linear | a98-rgb | prophoto-rgb | rec2020
+    // <xyz-space> = xyz | xyz-d50 | xyz-d65
+    enum struct Space {
+        SRGB,
+        SRGB_LINEAR,
+        DISPLAY_P3,
+        DISPLAY_P3_LINEAR,
+        A98_RGB,
+        PROPHOTO_RGB,
+        REC2020,
+        XYZ,
+        XYZ_D50,
+        XYZ_D65,
+
+        _LEN,
+    };
+
+    Space space;
+    Array<ColorComponent, 3> components;
+    Opt<AlphaComponent> alpha;
+
+    void repr(Io::Emit& e) const {
+        e("(color {} {} {})", space, components, alpha);
+    }
+};
+
+// https://drafts.csswg.org/css-color-4/#the-hsl-notation
+export struct Hsl {
+    HueComponent hue;
+    ColorComponent saturation;
+    ColorComponent lightness;
+    Opt<AlphaComponent> alpha;
+
+    void repr(Io::Emit& e) const {
+        e("(hsl {} {} {} {})", hue, saturation, lightness, alpha);
+    }
+};
+
 export struct ColorMix;
 
 // https://drafts.csswg.org/css-color-4/#typedef-color
 export using Color = Union<
     Gfx::Color,
+    Rgb,
+    Hsl,
+    PredefinedColor,
     Oklch,
     Keywords::CurrentColor,
     SystemColor,
@@ -272,70 +327,6 @@ struct ValueParser<Color> {
         return Error::invalidData("expected alpha channel");
     }
 
-    static Res<Opt<u8>> _parseAlphaComponentModernSyntax(Cursor<Sst>& scan) {
-        if (scan.ended())
-            return Error::invalidData("unexpected end of input");
-
-        if (not scan.skip(Token::delim("/")))
-            return Error::invalidData("expected '/' before alpha channel");
-
-        eatWhitespace(scan);
-        if (scan.skip(Token::ident("none")))
-            return Ok(NONE);
-
-        return Ok(Some(try$(_parseAlphaValue(scan))));
-    }
-
-    static Res<f64> _parseNumPercNone(Cursor<Sst>& scan, f64 percOf, f64 noneValue = 0) {
-        if (scan.ended())
-            return Error::invalidData("unexpected end of input");
-
-        // FIXME: Allow calc.
-        if (scan.skip(Token::ident("none"))) {
-            return Ok(noneValue);
-        } else if (scan.peek() == Token::Type::PERCENTAGE) {
-            auto perc = try$(parseValue<LegacyPercentage>(scan));
-            return Ok((perc.value() * percOf) / 100.0f);
-        } else
-            return Ok(try$(parseValue<f64>(scan)));
-    }
-
-    static Res<Array<f64, 3>> _parsePredefinedRGBParams(Cursor<Sst>& scan, f64 percOf = 255) {
-        Array<f64, 3> channels{};
-        for (usize i = 0; i < 3; ++i) {
-
-            if (scan.ended())
-                return Error::invalidData("unexpected end of input");
-
-            channels[i] = Math::round(try$(_parseNumPercNone(scan, percOf)));
-
-            eatWhitespace(scan);
-        }
-        return Ok(channels);
-    }
-
-    // https://drafts.csswg.org/css-color/#rgb-functions
-    static Res<Gfx::Color> _parseSRGBModernFuncColor(Sst const& s) {
-        Cursor<Sst> scan = s.content;
-        eatWhitespace(scan);
-
-        if (scan.ended())
-            return Error::invalidData("unexpected end of input");
-
-        auto channels = try$(_parsePredefinedRGBParams(scan));
-        u8 r = Math::round(channels[0]);
-        u8 g = Math::round(channels[1]);
-        u8 b = Math::round(channels[2]);
-
-        eatWhitespace(scan);
-
-        if (scan.ended())
-            return Ok(Gfx::Color::fromRgb(r, g, b));
-
-        auto alphaComponent = try$(_parseAlphaComponentModernSyntax(scan));
-        return Ok(Gfx::Color::fromRgba(r, g, b, alphaComponent.unwrapOr(0)));
-    }
-
     static Res<Gfx::Color> _parseSRGBLegacyFuncColor(Sst const& s) {
         Cursor<Sst> scan = s.content;
         eatWhitespace(scan);
@@ -378,42 +369,6 @@ struct ValueParser<Color> {
 
         eatWhitespace(scan);
         return Ok(Gfx::Color::fromRgba(r, g, b, try$(_parseAlphaValue(scan))));
-    }
-
-    // https://drafts.csswg.org/css-color-4/#typedef-modern-hsl-syntax
-    static Res<Gfx::Color> _parseHSLModernFuncColor(Sst const& s) {
-        Cursor<Sst> scan = s.content;
-        eatWhitespace(scan);
-
-        if (scan.ended())
-            return Error::invalidData("unexpected end of input");
-
-        // FIXME: Allow calc.
-        f64 hue;
-        if (scan.skip(Token::ident("none")))
-            hue = 0;
-        else if (scan.peek() == Token::DIMENSION)
-            hue = try$(parseValue<LegacyAngle>(scan)).unitValue().to(UnitValue::Unit::DEG);
-        else if (scan.peek() == Token::Type::NUMBER)
-            hue = try$(parseValue<f64>(scan));
-        else
-            return Error::invalidData("expected hue");
-
-        eatWhitespace(scan);
-
-        auto sat = try$(_parseNumPercNone(scan, 1));
-        eatWhitespace(scan);
-
-        auto l = try$(_parseNumPercNone(scan, 1));
-        eatWhitespace(scan);
-
-        if (scan.ended())
-            return Ok(Gfx::hslToRgb(Gfx::Hsl{hue, sat, l}));
-
-        auto alpha = try$(_parseAlphaComponentModernSyntax(scan))
-                         .unwrapOr(255);
-        auto color = Gfx::hslToRgb(Gfx::Hsl{hue, sat, l});
-        return Ok(color.withAlpha(alpha));
     }
 
     // https://drafts.csswg.org/css-color-4/#typedef-legacy-hsl-syntax
@@ -467,85 +422,75 @@ struct ValueParser<Color> {
         return Ok(color.withAlpha(alpha));
     }
 
-    // https://drafts.csswg.org/css-color-4/#predefined
-    static Res<Gfx::Color> _parseColorFuncColor(Sst const& s) {
-        Cursor<Sst> scan = s.content;
+    static Res<Opt<AlphaComponent>> _parseAlphaComponent(Cursor<Sst>& scan) {
         eatWhitespace(scan);
+        if (not scan.skip(Token::delim("/")))
+            return Ok(NONE);
 
-        if (scan.ended() or not(scan.peek() == Token::IDENT))
-            return Error::invalidData("expected color-space identifier");
-
-        auto colorSpace = scan.next().token.data;
         eatWhitespace(scan);
-
-        // FIXME: predefined-rgb
-        if (
-            colorSpace == "srgb" or colorSpace == "srgb-linear" or
-            colorSpace == "display-p3" or colorSpace == "a98-rgb" or
-            colorSpace == "prophoto-rgb" or colorSpace == "rec2020"
-        ) {
-            auto channels = try$(_parsePredefinedRGBParams(scan, 1));
-
-            f64 r = channels[0];
-            f64 g = channels[1];
-            f64 b = channels[2];
-
-            eatWhitespace(scan);
-
-            if (scan.ended()) {
-                // FIXME: dispatch to constructor of colorSpace without alpha
-                return Ok(
-                    Gfx::Color::fromRgb(
-                        Math::round(r * 255),
-                        Math::round(g * 255),
-                        Math::round(b * 255)
-                    )
-                );
-            }
-
-            if (auto alphaComponent = try$(_parseAlphaComponentModernSyntax(scan))) {
-                // FIXME: dispatch to constructor of colorSpace with alpha
-                return Ok(
-                    Gfx::Color::fromRgba(
-                        Math::round(r * 255),
-                        Math::round(g * 255),
-                        Math::round(b * 255),
-                        alphaComponent.expect()
-                    )
-                );
-            } else {
-                // FIXME: correctly deal with missing alpha values
-                // FIXME: dispatch to constructor of colorSpace with missing alpha
-                return Ok(
-                    Gfx::Color::fromRgba(
-                        Math::round(r * 255),
-                        Math::round(g * 255),
-                        Math::round(b * 255),
-                        0
-                    )
-                );
-            }
-        } else {
-            logWarn("predefined color space not implemented: {}", colorSpace);
-            return Ok(Gfx::WHITE);
-        }
+        return Ok(Some(try$(parseValue<AlphaComponent>(scan))));
     }
 
-    // https://drafts.csswg.org/css-color-4/#funcdef-color
-    static Res<Gfx::Color> _parseFuncColor(Sst const& s) {
-        if (s.prefix == Token::function("color(")) {
-            return _parseColorFuncColor(s);
-        } else if (s.prefix == Token::function("rgb(") or s.prefix == Token::function("rgba(")) {
-            auto modernColor = _parseSRGBModernFuncColor(s);
-            if (modernColor)
-                return modernColor;
+    // https://drafts.csswg.org/css-color-4/#predefined
+    static Opt<PredefinedColor::Space> _parsePredefinedColorSpace(Cursor<Sst>& scan) {
+        if (scan.skip(Token::ident("srgb")))
+            return Some(PredefinedColor::Space::SRGB);
+        if (scan.skip(Token::ident("srgb-linear")))
+            return Some(PredefinedColor::Space::SRGB_LINEAR);
+        if (scan.skip(Token::ident("display-p3")))
+            return Some(PredefinedColor::Space::DISPLAY_P3);
+        if (scan.skip(Token::ident("display-p3-linear")))
+            return Some(PredefinedColor::Space::DISPLAY_P3_LINEAR);
+        if (scan.skip(Token::ident("a98-rgb")))
+            return Some(PredefinedColor::Space::A98_RGB);
+        if (scan.skip(Token::ident("prophoto-rgb")))
+            return Some(PredefinedColor::Space::PROPHOTO_RGB);
+        if (scan.skip(Token::ident("rec2020")))
+            return Some(PredefinedColor::Space::REC2020);
+        if (scan.skip(Token::ident("xyz")))
+            return Some(PredefinedColor::Space::XYZ);
+        if (scan.skip(Token::ident("xyz-d50")))
+            return Some(PredefinedColor::Space::XYZ_D50);
+        if (scan.skip(Token::ident("xyz-d65")))
+            return Some(PredefinedColor::Space::XYZ_D65);
+        return NONE;
+    }
 
+    // https://drafts.csswg.org/css-color-4/#color-function
+    // color() = color( <colorspace-params> [ / [ <alpha-value> | none ] ]? )
+    // <colorspace-params> = [ <predefined-rgb-params> | <xyz-params>]
+    // <predefined-rgb-params> = <predefined-rgb> [ <number> | <percentage> | none ]{3}
+    // <xyz-params> = <xyz-space> [ <number> | <percentage> | none ]{3}
+    static Res<PredefinedColor> _parseColorFunc(Sst const& s) {
+        Cursor<Sst> scan = s.content;
+
+        eatWhitespace(scan);
+        auto space = _parsePredefinedColorSpace(scan);
+        if (not space)
+            return Error::invalidData("expected predefined color space");
+
+        eatWhitespace(scan);
+        auto first = try$(parseValue<ColorComponent>(scan));
+
+        eatWhitespace(scan);
+        auto second = try$(parseValue<ColorComponent>(scan));
+
+        eatWhitespace(scan);
+        auto third = try$(parseValue<ColorComponent>(scan));
+
+        auto alpha = try$(_parseAlphaComponent(scan));
+
+        eatWhitespace(scan);
+        if (not scan.ended())
+            return Error::invalidData("unexpected tokens at the end of color()");
+
+        return Ok(PredefinedColor{*space, {first, second, third}, alpha});
+    }
+
+    static Res<Gfx::Color> _parseLegacyFuncColor(Sst const& s) {
+        if (s.prefix == Token::function("rgb(") or s.prefix == Token::function("rgba(")) {
             return _parseSRGBLegacyFuncColor(s);
         } else if (s.prefix == Token::function("hsl(") or s.prefix == Token::function("hsla(")) {
-            auto modernColor = _parseHSLModernFuncColor(s);
-            if (modernColor)
-                return modernColor;
-
             return _parseHSLLegacyFuncColor(s);
         } else {
             return Error::invalidData("unknown color function");
@@ -579,6 +524,58 @@ struct ValueParser<Color> {
         });
     }
 
+    // https://drafts.csswg.org/css-color-4/#rgb-functions
+    // <modern-rgb-syntax> = rgb(
+    //  [ <number> | <percentage> | none]{3}
+    //  [ / [<alpha-value> | none] ]? )
+    static Res<Rgb> _parseRgbFunc(Sst const& s) {
+        Cursor<Sst> scan = s.content;
+
+        eatWhitespace(scan);
+        auto red = try$(parseValue<ColorComponent>(scan));
+
+        eatWhitespace(scan);
+        auto green = try$(parseValue<ColorComponent>(scan));
+
+        eatWhitespace(scan);
+        auto blue = try$(parseValue<ColorComponent>(scan));
+
+        auto alpha = try$(_parseAlphaComponent(scan));
+
+        eatWhitespace(scan);
+        if (not scan.ended())
+            return Error::invalidData("unexpected tokens at the end of rgb()");
+
+        return Ok(Rgb{red, green, blue, alpha});
+    }
+
+    // https://drafts.csswg.org/css-color-4/#the-hsl-notation
+    // <modern-hsl-syntax> = hsl(
+    //  [<hue> | none]
+    //  [<percentage> | <number> | none]
+    //  [<percentage> | <number> | none]
+    //  [ / [<alpha-value> | none] ]? )
+    static Res<Hsl> _parseHslFunc(Sst const& s) {
+        Cursor<Sst> scan = s.content;
+
+        eatWhitespace(scan);
+        auto hue = try$(parseValue<HueComponent>(scan));
+
+        eatWhitespace(scan);
+        auto saturation = try$(parseValue<ColorComponent>(scan));
+
+        eatWhitespace(scan);
+        auto lightness = try$(parseValue<ColorComponent>(scan));
+
+        auto alpha = try$(_parseAlphaComponent(scan));
+
+        eatWhitespace(scan);
+        if (not scan.ended())
+            return Error::invalidData("unexpected tokens at the end of hsl()");
+
+        return Ok(Hsl{hue, saturation, lightness, alpha});
+    }
+
     // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
     // oklch() = oklch( [ <percentage> | <number> | none]
     //       [ <percentage> | <number> | none]
@@ -588,20 +585,15 @@ struct ValueParser<Color> {
         Cursor<Sst> scan = s.content;
 
         eatWhitespace(scan);
-        auto lightness = try$(parseValue<Oklch::Component>(scan));
+        auto lightness = try$(parseValue<ColorComponent>(scan));
 
         eatWhitespace(scan);
-        auto chroma = try$(parseValue<Oklch::Component>(scan));
+        auto chroma = try$(parseValue<ColorComponent>(scan));
 
         eatWhitespace(scan);
-        auto hue = try$(parseValue<Oklch::HueComponent>(scan));
+        auto hue = try$(parseValue<HueComponent>(scan));
 
-        Opt<Oklch::AlphaComponent> alpha = NONE;
-        eatWhitespace(scan);
-        if (scan.skip(Token::delim("/"))) {
-            eatWhitespace(scan);
-            alpha = Some(try$(parseValue<Oklch::AlphaComponent>(scan)));
-        }
+        auto alpha = try$(_parseAlphaComponent(scan));
 
         eatWhitespace(scan);
         if (not scan.ended())
@@ -676,13 +668,33 @@ struct ValueParser<Color> {
                 return Ok(color);
             }
 
+            if (c->prefix == Token::function("rgb(") or c->prefix == Token::function("rgba(")) {
+                if (auto color = _parseRgbFunc(*c)) {
+                    c.next();
+                    return Ok(color.take());
+                }
+            }
+
+            if (c->prefix == Token::function("hsl(") or c->prefix == Token::function("hsla(")) {
+                if (auto color = _parseHslFunc(*c)) {
+                    c.next();
+                    return Ok(color.take());
+                }
+            }
+
+            if (c->prefix == Token::function("color(")) {
+                auto color = try$(_parseColorFunc(*c));
+                c.next();
+                return Ok(color);
+            }
+
             if (c->prefix == Token::function("oklch(")) {
                 auto color = try$(_parseOklchFunc(*c));
                 c.next();
                 return Ok(color);
             }
 
-            auto color = try$(_parseFuncColor(*c));
+            auto color = try$(_parseLegacyFuncColor(*c));
             c.next();
             return Ok(color);
         }
@@ -719,6 +731,55 @@ struct ValueSerializer<Color> {
                 try$(w.writeStr(")"s));
 
                 return Ok();
+            },
+            // https://drafts.csswg.org/css-color-4/#serializing-sRGB-values
+            [&](Rgb const& rgb) -> Res<> {
+                try$(w.writeStr("rgb("s));
+                try$(serializeValue(w, rgb.red));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, rgb.green));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, rgb.blue));
+
+                if (rgb.alpha) {
+                    try$(w.writeStr(" / "s));
+                    try$(serializeValue(w, *rgb.alpha));
+                }
+
+                return w.writeStr(")"s);
+            },
+            // https://drafts.csswg.org/css-color-4/#serializing-sRGB-values
+            [&](Hsl const& hsl) -> Res<> {
+                try$(w.writeStr("hsl("s));
+                try$(serializeValue(w, hsl.hue));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, hsl.saturation));
+                try$(w.writeStr(" "s));
+                try$(serializeValue(w, hsl.lightness));
+
+                if (hsl.alpha) {
+                    try$(w.writeStr(" / "s));
+                    try$(serializeValue(w, *hsl.alpha));
+                }
+
+                return w.writeStr(")"s);
+            },
+            // https://drafts.csswg.org/css-color-4/#serializing-color-function-values
+            [&](PredefinedColor const& color) -> Res<> {
+                try$(w.writeStr("color("s));
+                try$(serializeValue(w, color.space));
+
+                for (auto const& component : color.components) {
+                    try$(w.writeStr(" "s));
+                    try$(serializeValue(w, component));
+                }
+
+                if (color.alpha) {
+                    try$(w.writeStr(" / "s));
+                    try$(serializeValue(w, *color.alpha));
+                }
+
+                return w.writeStr(")"s);
             },
             // https://drafts.csswg.org/css-color-4/#serializing-oklab-oklch
             [&](Oklch const& oklch) -> Res<> {

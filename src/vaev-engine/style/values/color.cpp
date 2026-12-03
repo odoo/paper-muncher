@@ -215,6 +215,8 @@ export using Color = Union<Gfx::Color, Keywords::CurrentColor>;
 
 Gfx::Color _mix(Css::ColorMix const& cm, Gfx::Color currentColor);
 
+// NOSPEC: Color components are clamped at computed-value time instead of parsed-value time, so the declared value is
+// kept as written.
 static f64 _computeComponent(auto const& value, f64 percentBasis) {
     // https://drafts.csswg.org/css-color-4/#missing
     // For all other purposes, a missing component behaves as a zero value, in the appropriate unit for that component: 0,
@@ -232,11 +234,86 @@ static f64 _computeComponent(auto const& value, f64 percentBasis) {
     );
 }
 
+// https://drafts.csswg.org/css-color-4/#hue-syntax
+static Opt<f64> _computeHue(auto const& hue) {
+    auto degrees = hue.visit(
+        [](Keywords::None) -> Opt<f64> {
+            return NONE;
+        },
+        [](Css::Angle const& angle) -> Opt<f64> {
+            return Some(computeValue(angle).value());
+        },
+        [](Css::Number const& number) -> Opt<f64> {
+            return Some(computeValue(number));
+        }
+    );
+
+    // In hsl(calc(-infinity) 0 0) or hsl(calc(infinity) 0 0), the <hue> component is again normalized to 0 degrees.
+    if (degrees and Math::isInf(*degrees))
+        return Some(0.0);
+
+    return degrees;
+}
+
+// https://drafts.csswg.org/css-color-4/#alpha-syntax
+static f64 _computeAlpha(auto const& alpha) {
+    // Unless otherwise specified, an <alpha-value> component of a color defaults to 100% when omitted.
+    // Values outside the range [0,1] are not invalid, but are clamped to that range at parsed-value time.
+    return alpha ? clamp01(_computeComponent(*alpha, 1)) : 1;
+}
+
+// https://drafts.csswg.org/css-color-4/#rgb-functions
+static Gfx::Color _computeRgb(Css::Rgb const& rgb) {
+    // For r, g and b: 0% = 0.0, 100% = 255.0
+    // Values outside these ranges are not invalid, but are clamped to the ranges defined here at parsed-value time.
+    auto channel = [](Css::ColorComponent const& component) -> u8 {
+        return Math::round(clamp(_computeComponent(component, 255), 0.0, 255.0));
+    };
+
+    return Gfx::Color::fromRgba(
+        channel(rgb.red),
+        channel(rgb.green),
+        channel(rgb.blue),
+        Math::round(_computeAlpha(rgb.alpha) * 255)
+    );
+}
+
+// https://drafts.csswg.org/css-color-4/#color-function
+static Gfx::Color _computePredefinedColor(Css::PredefinedColor const& color) {
+    // FIXME: Every predefined color space is treated as sRGB, and out of gamut colors are clamped instead of being gamut
+    //        mapped.
+    auto channel = [](Css::ColorComponent const& component) -> u8 {
+        return Math::round(clamp01(_computeComponent(component, 1)) * 255);
+    };
+
+    return Gfx::Color::fromRgba(
+        channel(color.components[0]),
+        channel(color.components[1]),
+        channel(color.components[2]),
+        Math::round(_computeAlpha(color.alpha) * 255)
+    );
+}
+
+// https://drafts.csswg.org/css-color-4/#the-hsl-notation
+static Gfx::Color _computeHsl(Css::Hsl const& hsl) {
+    // https://drafts.csswg.org/css-color-4/#missing
+    // For all other purposes, a missing component behaves as a zero value, in the appropriate unit for that component: 0,
+    // 0%, or 0deg.
+    f64 hue = _computeHue(hsl.hue).unwrapOr(0);
+
+    // https://drafts.csswg.org/css-color-4/#the-hsl-notation
+    // for S and L: 0% = 0.0, 100% = 100.0
+    // For historical reasons, if the saturation is less than 0% it is clamped to 0% at parsed-value time, before being
+    // converted to an sRGB color.
+    f64 saturation = max(_computeComponent(hsl.saturation, 100), 0.0);
+    f64 lightness = _computeComponent(hsl.lightness, 100);
+
+    auto srgb = Gfx::hslToRgb({hue, saturation / 100, lightness / 100});
+    return srgb.withAlpha(Math::round(_computeAlpha(hsl.alpha) * 255));
+}
+
 // https://drafts.csswg.org/css-color-4/#css-gamut-mapping
 static Gfx::Color _computeOklch(Css::Oklch const& oklch) {
-    // NOSPEC: L, C and alpha are clamped at computed-value time instead of parsed-value time, the declared value is
-    // kept as written.
-
     // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
     // for L: 0% = 0.0, 100% = 1.0
     // Values less than 0% or 0.0 must be clamped to 0% at parsed-value time; values greater than 100% or 1.0 are
@@ -248,29 +325,13 @@ static Gfx::Color _computeOklch(Css::Oklch const& oklch) {
     // If the provided value is negative, it is clamped to 0 at parsed-value time.
     f64 chroma = max(_computeComponent(oklch.chroma, 0.4), 0.0);
 
-    Opt<f64> hue = NONE;
-    if (auto angle = oklch.hue.is<Css::Angle>())
-        hue = Some(computeValue(*angle).value());
-    else if (auto number = oklch.hue.is<Css::Number>())
-        hue = Some(computeValue(*number));
-
-    // https://drafts.csswg.org/css-color-4/#hue-syntax
-    // In hsl(calc(-infinity) 0 0) or hsl(calc(infinity) 0 0), the <hue> component is again normalized to 0 degrees.
-    if (hue and Math::isInf(*hue))
-        hue = Some(0.0);
-
-    // https://drafts.csswg.org/css-color-4/#alpha-syntax
-    // Unless otherwise specified, an <alpha-value> component of a color defaults to 100% when omitted.
-    // Values outside the range [0,1] are not invalid, but are clamped to that range at parsed-value time.
-    f64 alpha = oklch.alpha ? clamp01(_computeComponent(*oklch.alpha, 1)) : 1;
-
-    auto srgb = _gamutMapToSrgb({lightness, chroma, hue});
+    auto srgb = _gamutMapToSrgb({lightness, chroma, _computeHue(oklch.hue)});
 
     return Gfx::Color::fromRgba(
         Math::round(srgb.r * 255),
         Math::round(srgb.g * 255),
         Math::round(srgb.b * 255),
-        Math::round(alpha * 255)
+        Math::round(_computeAlpha(oklch.alpha) * 255)
     );
 }
 
@@ -280,6 +341,15 @@ struct ValueComputer<Css::Color> {
         return value.visit(
             [](Gfx::Color const& srgb) -> Color {
                 return srgb;
+            },
+            [](Css::Rgb const& rgb) -> Color {
+                return _computeRgb(rgb);
+            },
+            [](Css::Hsl const& hsl) -> Color {
+                return _computeHsl(hsl);
+            },
+            [](Css::PredefinedColor const& color) -> Color {
+                return _computePredefinedColor(color);
             },
             [](Css::Oklch const& oklch) -> Color {
                 return _computeOklch(oklch);
