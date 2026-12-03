@@ -12,6 +12,10 @@ export struct FragBuilder {
     FragBuilder(Layout::Box& box)
         : _box(box) {}
 
+    void addChild(Rc<Layout::Fragment> const& child) {
+        _children.pushBack(child);
+    }
+
     void addChild(Rc<Layout::Fragment>& child, Vec2Au offset, LogicalInsets<Au> const& margins) {
         auto writingMode = _box.style->writingMode;
         auto direction = _box.style->direction;

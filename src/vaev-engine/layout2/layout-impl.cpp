@@ -153,12 +153,28 @@ Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportu
         .breakTree = breakTree,
     };
 
-    if (box.style->display == Style::Display::BLOCK) {
-        return BlockFormattingContext{}.run(box, input);
-    } else {
-        logWarn("falling back to bfc");
-        return BlockFormattingContext{}.run(box, input);
+    Output output = [&] {
+        if (box.style->display == Style::Display::BLOCK) {
+            return BlockFormattingContext{}.run(box, input);
+        } else {
+            logWarn("falling back to bfc");
+            return BlockFormattingContext{}.run(box, input);
+        }
+    }();
+
+    if (auto placed = output.is<Placed>(); placed and isAbsolutePositioningContainingBlock(*box.style)) {
+        logInfo(">>>> Out of flow childrens: {}", placed->outOfFlowChildren.len());
+
+        auto containingBlock = containingBlockForAbsolutelyPositioned(placed->fragment);
+
+        for (auto& oof : placed->outOfFlowChildren) {
+            auto frag = layoutAbsolutelyPositioned(oof.placeholder->_box, containingBlock, oof.staticPosition);
+            placed->fragment->_children.pushBack(frag);
+            oof.placeholder->fragment = Some(frag);
+        }
     }
+
+    return output;
 }
 
 } // namespace Vaev::Layout2

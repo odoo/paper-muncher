@@ -112,8 +112,24 @@ export bool isAbsolutePositioningContainingBlock(Style::ComputedValues const& st
     return false;
 }
 
+// https://drafts.csswg.org/css-position-3/#def-cb
+export RectAu containingBlockForAbsolutelyPositioned(Rc<Layout::Fragment> const& ancestor) {
+    // The containing block is established by the nearest ancestor box that establishes an absolute positioning
+    // containing block, in the following way:
+
+    // -> If the ancestor is not an inline box,
+    if (not ancestor->_box.content.is<Rc<Gfx::Prose>>()) {
+        // the containing block is formed by the padding edge of the ancestor, unless otherwise specified
+        // (for example, see CSS Grid Layout 1 §9.1 With a Grid Container as Containing Block).
+        return ancestor->paddingBox();
+    } else {
+        // TODO
+        return ancestor->paddingBox();
+    }
+}
+
 // https://www.w3.org/TR/css-position-3/#abspos-layout
-export void layoutAbsolutelyPositioned(Layout::Box& box, FragBuilder& builder, RectAu containingBlock, RectAu staticPositionRect) {
+export Rc<Layout::Fragment> layoutAbsolutelyPositioned(Layout::Box& box, RectAu containingBlock, RectAu staticPositionRect) {
     auto const& style = *box.style;
 
     // Absolute positioning not only takes a box out of flow, but also lays it
@@ -248,12 +264,12 @@ export void layoutAbsolutelyPositioned(Layout::Box& box, FragBuilder& builder, R
     // https://www.w3.org/TR/css-position-3/#abspos-margins
     // If either inset property in the relevant axis is auto, then any auto margins resolve to zero.
 
-    auto margins = LogicalInsets<Au>{};
+    auto margins = InsetsAu{};
 
-    margins.inlineStart = Layout::resolve(style.margin->start.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
-    margins.inlineEnd = Layout::resolve(style.margin->end.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
-    margins.blockStart = Layout::resolve(style.margin->top.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
-    margins.blockEnd = Layout::resolve(style.margin->bottom.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
+    margins.start = Layout::resolve(style.margin->start.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
+    margins.end = Layout::resolve(style.margin->end.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
+    margins.top = Layout::resolve(style.margin->top.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
+    margins.bottom = Layout::resolve(style.margin->bottom.unwrapOr<Style::PxPercent>(0_px), containingBlock.width);
 
     // TODO
     // Otherwise, the remaining space is calculated as the size of its inset-modified containing block in the relevant axis
@@ -265,7 +281,15 @@ export void layoutAbsolutelyPositioned(Layout::Box& box, FragBuilder& builder, R
     // 4. Lastly, its margin box is aligned within the inset-modified containing block
     // TODO
 
-    builder.addChild(frag, Vec2Au{0_au}, margins);
+
+    // FIXME: Really ugly fixup, remove asap.
+    if (auto [it] = frag.is<Layout::BoxFragment>()) {
+        it.metrics.position = Vec2Au{};
+        it.metrics.margin = margins;
+        it._flags.set(Layout::Fragment::OUT_OF_FLOW);
+    }
+
+    return frag;
 }
 
 } // namespace Vaev::Layout2

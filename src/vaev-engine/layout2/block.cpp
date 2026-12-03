@@ -90,10 +90,22 @@ export struct BlockFormattingContext {
         };
     }
 
+    // https://www.w3.org/TR/css-position-3/#staticpos-rect
+    static RectAu staticPositionRectangle(Au inlineStart, Au inlineEnd, Au blockStart) {
+        // The static positions of a block-level box are defined in [CSS2] Chapter 10. The static-position rectangle is a
+        // zero-thickness rectangle spanning between the inline-axis sides of the box’s static-position containing block
+        // and positioned at its block-start static position (see CSS2§10.6.4).
+        return RectAu::fromTwoPoint(
+            {inlineStart, blockStart},
+            {inlineEnd, blockStart}
+        );
+    }
+
     Output run(Layout::Box& box, Input const& input) {
         auto const& [constraints, metrics, opportunity, continuation] = input;
 
         auto fragBuilder = FragBuilder{box};
+        auto outOfFlowChildren = Vec<OutOfFlowBox>{};
 
         auto inlineSizeBehavior = input.constraints.inlineAutoSizeBehavior;
 
@@ -106,7 +118,8 @@ export struct BlockFormattingContext {
                     constraints.availableSpace.inline_,
                     constraints.containingBlock,
                     metrics.paddings.sum(Axis::INLINE) + metrics.borders.sum(Axis::INLINE)
-                ).expect(),
+                )
+                    .expect(),
                 metrics.minSize.inline_.unwrapOr(0_au),
                 metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
             );
@@ -170,8 +183,23 @@ export struct BlockFormattingContext {
         for (usize i = start; i < end; i++) {
             auto& child = box.children()[i];
 
-            if (child.isRemovedFromFlow())
+            if (oneOf(child.style->position, Keywords::ABSOLUTE, Keywords::FIXED)) {
+                auto staticPosRect = staticPositionRectangle(
+                    metrics.borders.inlineStart + metrics.paddings.inlineStart,
+                    childCbInline,
+                    cursor.y
+                );
+
+                auto frag = makeRc<Layout::PlaceholderFragment>(child, staticPosRect);
+
+                fragBuilder.addChild(frag);
+                outOfFlowChildren.pushBack(OutOfFlowBox{
+                    .placeholder = frag,
+                    .staticPosition = staticPosRect,
+                });
+
                 continue;
+            }
 
             auto childSpecifiedMargins = resolveMargins(*child.style, {Some(childCbInline), NONE});
 
@@ -271,6 +299,7 @@ export struct BlockFormattingContext {
                         .originatingBreak = maybeForcedBreak,
                         .forced = true,
                     },
+                    .outOfFlowChildren = std::move(outOfFlowChildren),
                 };
             }
 
@@ -331,7 +360,8 @@ export struct BlockFormattingContext {
                             .appeal = appeal,
                             .originatingBreak = between,
                             .forced = false,
-                        }
+                        },
+                        .outOfFlowChildren = std::move(outOfFlowChildren),
                     };
                 }
             }
@@ -355,7 +385,18 @@ export struct BlockFormattingContext {
                 .blockEnd = childSpecifiedMargins.blockEnd.unwrapOr(0_au),
             };
 
-            fragBuilder.addChild(placed.fragment, cursor + Vec2Au{usedMargins.inlineStart, 0_au}, usedMargins);
+
+            Vec2Au childOffset = cursor + Vec2Au{usedMargins.inlineStart, 0_au};
+
+            fragBuilder.addChild(placed.fragment, childOffset, usedMargins);
+
+            outOfFlowChildren.ensure(outOfFlowChildren.len() + placed.outOfFlowChildren.len());
+            for (auto const& oof : placed.outOfFlowChildren) {
+                outOfFlowChildren.pushBack(OutOfFlowBox{
+                    .placeholder = oof.placeholder,
+                    .staticPosition = oof.staticPosition.offset(childOffset),
+                });
+            }
 
             if (auto [completed] = placed.breakState.is<Completed>()) {
                 previousBreakAfter = completed.finalBreakAfter;
@@ -407,6 +448,7 @@ export struct BlockFormattingContext {
                         .originatingBreak = broke->originatingBreak,
                         .forced = broke->forced,
                     },
+                    .outOfFlowChildren = std::move(outOfFlowChildren),
                 };
             }
 
@@ -442,6 +484,7 @@ export struct BlockFormattingContext {
                     .originatingBreak = opportunity->originatingBreak,
                     .forced = false,
                 },
+                .outOfFlowChildren = std::move(outOfFlowChildren),
             };
         }
 
@@ -476,7 +519,8 @@ export struct BlockFormattingContext {
                 .pendingMargin = pendingMargin,
                 .finalBreakAfter = finalBreakAfter,
                 .bestBreakOpportunity = std::move(bestBreakOpportunity),
-            }
+            },
+            .outOfFlowChildren = std::move(outOfFlowChildren),
         };
     }
 };

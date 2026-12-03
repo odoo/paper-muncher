@@ -24,11 +24,17 @@ struct NeedsEarlierBreak {
     BreakOpportunity opportunity;
 };
 
+struct OutOfFlowBox {
+    Rc<Layout::PlaceholderFragment> placeholder;
+    RectAu staticPosition;
+};
+
 struct Placed {
     Rc<Layout::Fragment> fragment;
     Opt<Au> blockOffset = NONE;
     Style::BreakBetween initialBreakBefore;
     Union<Completed, Broke> breakState;
+    Vec<OutOfFlowBox> outOfFlowChildren;
 };
 
 using Output = Union<Placed, NeedsEarlierBreak>;
