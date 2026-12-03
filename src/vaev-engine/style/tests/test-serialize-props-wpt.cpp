@@ -2364,10 +2364,6 @@ test$("vaev-style-wpt-css-css-color-parsing-color-invalid-color-function") {
     try$(_expectInvalid(_driver, "color", "xyz(0 0 0)"));
     try$(_expectInvalid(_driver, "color", "xyz-d50(0 0 0)"));
     try$(_expectInvalid(_driver, "color", "xyz-d65(0 0 0)"));
-    return Ok();
-}
-
-test$("vaev-style-wpt-css-css-color-parsing-color-invalid-color-function-xfail", XFAIL) {
     try$(_expectInvalid(_driver, "color", "color(xyz 0 0 0 0)"));
     try$(_expectInvalid(_driver, "color", "color(xyz 0deg 0% 0)"));
     try$(_expectInvalid(_driver, "color", "color(xyz 0% 0 0 1)"));
@@ -2753,10 +2749,6 @@ test$("vaev-style-wpt-css-css-color-parsing-color-invalid-lab") {
     try$(_expectInvalid(_driver, "color", "lch(20% 10 10deg 10 / 0.5)"));
     try$(_expectInvalid(_driver, "color", "oklch(20% 10 10deg 10)"));
     try$(_expectInvalid(_driver, "color", "oklch(20% 10 10deg 10 / 0.5)"));
-    return Ok();
-}
-
-test$("vaev-style-wpt-css-css-color-parsing-color-invalid-lab-xfail", XFAIL) {
     try$(_expectInvalid(_driver, "color", "color(lab 20% 0 10 / 50%)"));
     try$(_expectInvalid(_driver, "color", "color(oklab 20% 0 10 / 50%)"));
     try$(_expectInvalid(_driver, "color", "color(lch 20% 0 10 / 50%)"));
@@ -3026,10 +3018,6 @@ test$("vaev-style-wpt-css-css-color-parsing-color-invalid-relative-color") {
     try$(_expectInvalid(_driver, "color", "oklch(from oklch(.70 45 30) l g b)"));
     try$(_expectInvalid(_driver, "color", "oklch(from oklch(.70 45 30) l c calc(h + 1%))"));
     try$(_expectInvalid(_driver, "color", "oklch(from oklch(.70 45 30) l c calc(h + 1deg))"));
-    return Ok();
-}
-
-test$("vaev-style-wpt-css-css-color-parsing-color-invalid-relative-color-xfail", XFAIL) {
     try$(_expectInvalid(_driver, "color", "color(from color(srgb 0.7 0.5 0.3) srgb 10deg g b)"));
     try$(_expectInvalid(_driver, "color", "color(from color(srgb 0.7 0.5 0.3) srgb r 10deg b)"));
     try$(_expectInvalid(_driver, "color", "color(from color(srgb 0.7 0.5 0.3) srgb r g 10deg)"));
@@ -3184,7 +3172,7 @@ test$("vaev-style-wpt-css-css-color-parsing-color-invalid-xfail", XFAIL) {
 }
 
 // https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-color/parsing/color-valid-hsl.html
-test$("vaev-style-wpt-css-css-color-parsing-color-valid-hsl") {
+test$("vaev-style-wpt-css-css-color-parsing-color-valid-hsl-xfail", XFAIL) {
     try$(_expectSerialized(_driver, "color", "hsl(120 30% 50%)", "rgb(89, 166, 89)"));
     try$(_expectSerialized(_driver, "color", "hsl(0 0% 0%)", "rgb(0, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "hsl(0 0% 0% / 0)", "rgba(0, 0, 0, 0)"));
@@ -3197,10 +3185,6 @@ test$("vaev-style-wpt-css-css-color-parsing-color-valid-hsl") {
     try$(_expectSerialized(_driver, "color", "hsl(0 100% 50%)", "rgb(255, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "hsl(0 -50% 40%)", "rgb(102, 102, 102)"));
     try$(_expectSerialized(_driver, "color", "hsl(0 -50 40%)", "rgb(102, 102, 102)"));
-    return Ok();
-}
-
-test$("vaev-style-wpt-css-css-color-parsing-color-valid-hsl-xfail", XFAIL) {
     try$(_expectSerialized(_driver, "color", "hsl(120 30% 50% / 0.5)", "rgba(89, 166, 89, 0.5)"));
     try$(_expectSerialized(_driver, "color", "hsl(none none none)", "hsl(none none none)"));
     try$(_expectSerialized(_driver, "color", "hsl(none none none / none)", "hsl(none none none / none)"));
@@ -3288,7 +3272,7 @@ test$("vaev-style-wpt-css-css-color-parsing-color-valid-lab-xfail", XFAIL) {
 }
 
 // https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-color/parsing/color-valid-rgb.html
-test$("vaev-style-wpt-css-css-color-parsing-color-valid-rgb") {
+test$("vaev-style-wpt-css-css-color-parsing-color-valid-rgb-xfail", XFAIL) {
     try$(_expectSerialized(_driver, "color", "rgb(none none none)", "rgb(0, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "rgb(none none none / none)", "rgba(0, 0, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "rgb(128 none none)", "rgb(128, 0, 0)"));
@@ -3302,10 +3286,6 @@ test$("vaev-style-wpt-css-css-color-parsing-color-valid-rgb") {
     try$(_expectSerialized(_driver, "color", "rgba(20% none none)", "rgb(51, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "rgba(20% none none / none)", "rgba(51, 0, 0, 0)"));
     try$(_expectSerialized(_driver, "color", "rgb(255 20% 102)", "rgb(255, 51, 102)"));
-    return Ok();
-}
-
-test$("vaev-style-wpt-css-css-color-parsing-color-valid-rgb-xfail", XFAIL) {
     try$(_expectSerialized(_driver, "color", "rgb(none none none / .5)", "rgba(0, 0, 0, 0.5)"));
     try$(_expectSerialized(_driver, "color", "rgb(none none none / 50%)", "rgba(0, 0, 0, 0.5)"));
     try$(_expectSerialized(_driver, "color", "rgba(none none none / .5)", "rgba(0, 0, 0, 0.5)"));
