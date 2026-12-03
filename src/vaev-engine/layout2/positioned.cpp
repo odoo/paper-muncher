@@ -10,7 +10,7 @@ namespace Vaev::Layout2 {
 static InsetsAu _resolveInsets(Style::ComputedValues const& style, RectAu containingBlock, RectAu staticPositionRect) {
     auto const resolveInsetsForAxis = [](Opt<Au> start, Opt<Au> end, Style::Align align, Pair<Au> staticInsets) -> Pair<Au> {
         // If only one inset property in a given axis is auto, it is set to zero.
-        if (start or end)
+        if ((start and not end) or (not start and end))
             return {start.unwrapOr(0_au), end.unwrapOr(0_au)};
 
         // If both inset properties in a given axis are auto, then,
@@ -284,7 +284,7 @@ export Rc<Layout::Fragment> layoutAbsolutelyPositioned(Layout::Box& box, RectAu 
 
     // FIXME: Really ugly fixup, remove asap.
     if (auto [it] = frag.is<Layout::BoxFragment>()) {
-        it.metrics.position = Vec2Au{};
+        it.metrics.position = insetModifiedContainingBlock.topStart();
         it.metrics.margin = margins;
         it._flags.set(Layout::Fragment::OUT_OF_FLOW);
     }

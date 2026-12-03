@@ -77,7 +77,8 @@ export struct BlockFormattingContext {
                 inlineCb - *inlineSize - *inlineEndMargin,
                 *inlineEndMargin,
             };
-        } else if (inlineEndMargin) {
+        }
+        if (not inlineEndMargin) {
             return {
                 *inlineStartMargin,
                 inlineCb - *inlineSize - *inlineStartMargin,
@@ -375,8 +376,6 @@ export struct BlockFormattingContext {
                 childSpecifiedMargins.inlineStart,
                 childSpecifiedMargins.inlineEnd
             );
-
-            logInfo("inlineMargins: {}", inlineMargins);
 
             LogicalInsets usedMargins = {
                 .inlineStart = inlineMargins.x,

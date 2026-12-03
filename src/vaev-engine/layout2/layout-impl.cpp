@@ -145,7 +145,7 @@ IntrinsicSizes intrinsicSizes(Layout::Box const& box) {
     }
 }
 
-Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree) {
+Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree, bool root) {
     auto input = Input{
         .constraints = constraints,
         .metrics = computeMetrics(box, constraints.availableSpace, constraints.containingBlock),
@@ -162,9 +162,7 @@ Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportu
         }
     }();
 
-    if (auto placed = output.is<Placed>(); placed and isAbsolutePositioningContainingBlock(*box.style)) {
-        logInfo(">>>> Out of flow childrens: {}", placed->outOfFlowChildren.len());
-
+    if (auto placed = output.is<Placed>(); placed and (root or isAbsolutePositioningContainingBlock(*box.style))) {
         auto containingBlock = containingBlockForAbsolutelyPositioned(placed->fragment);
 
         for (auto& oof : placed->outOfFlowChildren) {

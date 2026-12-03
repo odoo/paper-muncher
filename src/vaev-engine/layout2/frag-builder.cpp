@@ -38,6 +38,7 @@ export struct FragBuilder {
             .position = {0_au, 0_au},
             .borderSize = size.toPhysical(writingMode),
             .margin = {0_au},
+            .radii = Layout::computeRadii(_box, size.toPhysical(writingMode))
         };
 
         return makeRc<Layout::BoxFragment>(_box, metrics, std::move(_children));

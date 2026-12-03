@@ -16,9 +16,6 @@ export Opt<Au> stretchFitSize(Layout::Box const& box, Axis axis, AvailableSpace 
     // close to filling the containing block as possible while still respecting the constraints imposed by
     // min-height/min-width/max-height/max-width.
 
-    logInfo("cb: {}", containingBlock.get(axis));
-    logInfo("availableSpace: {}", availableSpace.is<Au>());
-
     // If used in an axis where percentage sizes can resolve to a definite value
     if (containingBlock.get(axis) and availableSpace.is<Au>()) {
         // Sizes the margin box to fill the containing block exactly, treating auto margins as zero. (If this would make

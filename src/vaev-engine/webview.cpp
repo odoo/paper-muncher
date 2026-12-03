@@ -135,7 +135,10 @@ export struct WebView {
 
                     // NoSpec AF >.<
                     .margins = Layout2::LogicalInsets<Opt<Au>>::all(Some(0_au)),
-                }
+                },
+                NONE,
+                NONE,
+                true
             ).is<Layout2::Placed>()->fragment);
 
             Layout2::absolutize(*rootFrag);
