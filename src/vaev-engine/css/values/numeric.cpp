@@ -20,26 +20,22 @@ namespace Vaev::Css {
 
 // MARK: Typed Unit Value ------------------------------------------------------
 
-enum struct AcceptsPercent {
-    NO,
-    YES,
-    _LEN,
+export struct UnitSpec {
+    Opt<NumericBaseType> type = NONE;
+    bool acceptsPercent = false;
 };
 
-export template <Opt<NumericBaseType> TYPE, AcceptsPercent WITH_PERCENT = AcceptsPercent::NO>
+export template <UnitSpec SPEC>
 struct TypedUnitValue {
-    static constexpr Opt<NumericBaseType> BASE_TYPE = TYPE;
-    static constexpr AcceptsPercent ACCEPTS_PERCENTS = WITH_PERCENT;
-
     UnitValue _value;
 
     constexpr TypedUnitValue()
-        : _value(0, UnitValue::canonicalUnitOf(TYPE)) {}
+        : _value(0, UnitValue::canonicalUnitOf(SPEC.type)) {}
 
     constexpr explicit TypedUnitValue(UnitValue value)
         : _value(value) {
 
-        if (not(value.baseType() == TYPE or (WITH_PERCENT == AcceptsPercent::YES and value.baseType() == NumericBaseType::PERCENT)))
+        if (not(value.baseType() == SPEC.type or (SPEC.acceptsPercent and value.baseType() == NumericBaseType::PERCENT)))
             panic("unit value has the wrong base type");
     }
 
@@ -58,7 +54,7 @@ struct TypedUnitValue {
     constexpr auto operator<=>(TypedUnitValue const&) const = default;
 
     void repr(Io::Emit& e) const {
-        if constexpr (TYPE == NumericBaseType::RESOLUTION) {
+        if constexpr (SPEC.type == NumericBaseType::RESOLUTION) {
             if (_value.value() == Math::INF) {
                 e("infinite");
                 return;
@@ -71,43 +67,46 @@ struct TypedUnitValue {
 // NOTE: The legacy values don't allow calc, they will get removed at some point.
 
 // https://drafts.csswg.org/css-values/#lengths
-export using LegacyLength = TypedUnitValue<Some(NumericBaseType::LENGTH)>;
+export using LegacyLength = TypedUnitValue<{.type = Some(NumericBaseType::LENGTH)}>;
 
 // https://drafts.csswg.org/css-values/#angles
-export using LegacyAngle = TypedUnitValue<Some(NumericBaseType::ANGLE)>;
+export using LegacyAngle = TypedUnitValue<{.type = Some(NumericBaseType::ANGLE)}>;
 
 // https://drafts.csswg.org/css-values/#percentages
-export using LegacyPercentage = TypedUnitValue<Some(NumericBaseType::PERCENT)>;
+export using LegacyPercentage = TypedUnitValue<{.type = Some(NumericBaseType::PERCENT)}>;
 
-export template <typename T>
-    requires Meta::Derive<T, TypedUnitValue<T::BASE_TYPE, T::ACCEPTS_PERCENTS>>
-struct ValueParser<T> {
-    static Res<T> parse(Cursor<Sst>& c) {
-        auto maybeBase = parseUnitValue(c, T::BASE_TYPE);
+export template <UnitSpec SPEC>
+struct ValueParser<TypedUnitValue<SPEC>> {
+    static Res<TypedUnitValue<SPEC>> parse(Cursor<Sst>& c) {
+        auto maybeBase = parseUnitValue(c, SPEC.type);
 
         if (maybeBase) {
-            return Ok(T{maybeBase.take()});
-        } else if (T::ACCEPTS_PERCENTS == AcceptsPercent::YES) {
-            return Ok(T{try$(parseUnitValue(c, Some(NumericBaseType::PERCENT)))});
+            return Ok(TypedUnitValue<SPEC>{maybeBase.take()});
+        } else if (SPEC.acceptsPercent) {
+            return Ok(TypedUnitValue<SPEC>{try$(parseUnitValue(c, Some(NumericBaseType::PERCENT)))});
         } else {
             return *maybeBase.error();
         }
     }
 };
 
-export template <typename T>
-    requires Meta::Derive<T, TypedUnitValue<T::BASE_TYPE>>
-struct ValueSerializer<T> {
-    static Res<> serialize(Io::TextWriter& w, T const& value) {
+export template <UnitSpec SPEC>
+struct ValueSerializer<TypedUnitValue<SPEC>> {
+    static Res<> serialize(Io::TextWriter& w, TypedUnitValue<SPEC> const& value) {
         return serializeValue(w, value.unitValue());
     }
 };
 
 // MARK: Typed Calc ------------------------------------------------------------
 
-export template <Opt<NumericBaseType> TYPE, AcceptsPercent WITH_PERCENT = AcceptsPercent::NO>
+export struct CalcSpec {
+    Opt<NumericBaseType> type = NONE;
+    bool acceptsPercent = false;
+};
+
+export template <CalcSpec SPEC>
 struct TypedCalc {
-    static_assert(WITH_PERCENT == AcceptsPercent::NO or TYPE);
+    static_assert(not SPEC.acceptsPercent or SPEC.type);
 
     Calc _calc;
 
@@ -122,12 +121,12 @@ struct TypedCalc {
 
     // <length-percentage> = [ <length> | <percentage> ], and likewise for the other mixed types.
     // https://drafts.csswg.org/css-values-4/#mixed-percentages
-    TypedCalc(TypedCalc<TYPE> const& value)
-        requires(WITH_PERCENT == AcceptsPercent::YES)
+    TypedCalc(TypedCalc<{.type = SPEC.type}> const& value)
+        requires(SPEC.acceptsPercent)
         : _calc(value.calcTree()) {}
 
-    TypedCalc(TypedCalc<Some(NumericBaseType::PERCENT)> const& value)
-        requires(WITH_PERCENT == AcceptsPercent::YES and TYPE != NumericBaseType::PERCENT)
+    TypedCalc(TypedCalc<{.type = Some(NumericBaseType::PERCENT)}> const& value)
+        requires(SPEC.acceptsPercent and SPEC.type != NumericBaseType::PERCENT)
         : _calc(value.calcTree()) {}
 
     Calc const& calcTree() const {
@@ -140,31 +139,31 @@ struct TypedCalc {
 };
 
 // https://drafts.csswg.org/css-values-4/#numbers
-export using Number = TypedCalc<NONE>;
+export using Number = TypedCalc<{}>;
 
 // https://drafts.csswg.org/css-values-4/#lengths
-export using Length = TypedCalc<Some(NumericBaseType::LENGTH)>;
+export using Length = TypedCalc<{.type = Some(NumericBaseType::LENGTH)}>;
 
 // https://drafts.csswg.org/css-values-4/#angles
-export using Angle = TypedCalc<Some(NumericBaseType::ANGLE)>;
+export using Angle = TypedCalc<{.type = Some(NumericBaseType::ANGLE)}>;
 
 // https://drafts.csswg.org/css-values-4/#frequency
-export using Frequency = TypedCalc<Some(NumericBaseType::FREQUENCY)>;
+export using Frequency = TypedCalc<{.type = Some(NumericBaseType::FREQUENCY)}>;
 
 // https://drafts.csswg.org/css-values-4/#resolution
-export using Resolution = TypedCalc<Some(NumericBaseType::RESOLUTION)>;
+export using Resolution = TypedCalc<{.type = Some(NumericBaseType::RESOLUTION)}>;
 
 // https://drafts.csswg.org/css-values-4/#percentages
-export using Percentage = TypedCalc<Some(NumericBaseType::PERCENT)>;
+export using Percentage = TypedCalc<{.type = Some(NumericBaseType::PERCENT)}>;
 
 // https://drafts.csswg.org/css-grid-2/#typedef-flex
-export using Flex = TypedCalc<Some(NumericBaseType::FLEX)>;
+export using Flex = TypedCalc<{.type = Some(NumericBaseType::FLEX)}>;
 
 // https://drafts.csswg.org/css-values-4/#mixed-percentages
-export using LengthPercentage = TypedCalc<Some(NumericBaseType::LENGTH), AcceptsPercent::YES>;
-export using FrequencyPercentage = TypedCalc<Some(NumericBaseType::FREQUENCY), AcceptsPercent::YES>;
-export using AnglePercentage = TypedCalc<Some(NumericBaseType::ANGLE), AcceptsPercent::YES>;
-export using TimePercentage = TypedCalc<Some(NumericBaseType::TIME), AcceptsPercent::YES>;
+export using LengthPercentage = TypedCalc<{.type = Some(NumericBaseType::LENGTH), .acceptsPercent = true}>;
+export using FrequencyPercentage = TypedCalc<{.type = Some(NumericBaseType::FREQUENCY), .acceptsPercent = true}>;
+export using AnglePercentage = TypedCalc<{.type = Some(NumericBaseType::ANGLE), .acceptsPercent = true}>;
+export using TimePercentage = TypedCalc<{.type = Some(NumericBaseType::TIME), .acceptsPercent = true}>;
 
 // MARK: Literal values --------------------------------------------------------
 
@@ -188,15 +187,15 @@ export Resolution dppx(f64 value) {
     return {UNCHECKED, UnitValue{value, UnitValue::Unit::DPPX}};
 }
 
-template <Opt<NumericBaseType> TYPE, AcceptsPercent WITH_PERCENT>
-struct ValueParser<TypedCalc<TYPE, WITH_PERCENT>> {
-    static Res<TypedCalc<TYPE, WITH_PERCENT>> parse(Cursor<Sst>& c) {
+template <CalcSpec SPEC>
+struct ValueParser<TypedCalc<SPEC>> {
+    static Res<TypedCalc<SPEC>> parse(Cursor<Sst>& c) {
         if (c.ended())
             return Error::invalidData("unexpected end of input");
 
-        auto numeric = parseValue<TypedUnitValue<TYPE, WITH_PERCENT>>(c);
+        auto numeric = parseValue<TypedUnitValue<{.type = SPEC.type, .acceptsPercent = SPEC.acceptsPercent}>>(c);
         if (numeric) {
-            return Ok(TypedCalc<TYPE, WITH_PERCENT>{UNCHECKED, numeric.take().unitValue()});
+            return Ok(TypedCalc<SPEC>{UNCHECKED, numeric.take().unitValue()});
         }
 
         if (c.peek() == Sst::FUNC) {
@@ -212,23 +211,23 @@ struct ValueParser<TypedCalc<TYPE, WITH_PERCENT>> {
     }
 
     // https://drafts.csswg.org/css-values-4/#calc-syntax
-    static Res<TypedCalc<TYPE, WITH_PERCENT>> _parseTypedMathFunction(Cursor<Sst>& c) {
+    static Res<TypedCalc<SPEC>> _parseTypedMathFunction(Cursor<Sst>& c) {
         auto calc = try$(parseMathFunction(c));
 
-        auto type = determineType(calc, WITH_PERCENT == AcceptsPercent::YES ? TYPE : NONE);
+        auto type = determineType(calc, SPEC.acceptsPercent ? SPEC.type : NONE);
         if (not type)
             return Error::invalidData("calc() type error");
 
-        if (!type->matches(TYPE, WITH_PERCENT == AcceptsPercent::YES))
+        if (!type->matches(SPEC.type, SPEC.acceptsPercent))
             return Error::invalidData("calc() does not produce the right type");
 
-        return Ok(TypedCalc<TYPE, WITH_PERCENT>{UNCHECKED, std::move(calc)});
+        return Ok(TypedCalc<SPEC>{UNCHECKED, std::move(calc)});
     }
 };
 
-template <Opt<NumericBaseType> TYPE, AcceptsPercent WITH_PERCENT>
-struct ValueSerializer<TypedCalc<TYPE, WITH_PERCENT>> {
-    static Res<> serialize(Io::TextWriter& w, TypedCalc<TYPE, WITH_PERCENT> const& value) {
+template <CalcSpec SPEC>
+struct ValueSerializer<TypedCalc<SPEC>> {
+    static Res<> serialize(Io::TextWriter& w, TypedCalc<SPEC> const& value) {
         return serializeMathFunction(w, value.calcTree());
     }
 };
