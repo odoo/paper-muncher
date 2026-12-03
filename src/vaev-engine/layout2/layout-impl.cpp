@@ -11,7 +11,7 @@ import :layout.values;
 
 namespace Vaev::Layout2 {
 
-Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& containingBlock) {
+Metrics computeMetrics(Layout::Box const& box, LogicalSize<AvailableSpace> const& availableSpace, LogicalSize<Opt<Au>> const& containingBlock) {
     auto paddingLeft = Layout::resolve(
         box.style->padding->start,
         containingBlock.inline_.unwrapOr(0_au)
@@ -67,7 +67,13 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
                 }
             },
             [&](Keywords::Stretch) -> Opt<Au> {
-                return stretchFitSize(box, Axis::INLINE, containingBlock, paddings, borders);
+                return stretchFitSize(
+                    box,
+                    Axis::INLINE,
+                    availableSpace.inline_,
+                    containingBlock,
+                    paddings.sum(Axis::INLINE) + borders.sum(Axis::INLINE)
+                );
             },
             [&](Keywords::MinContent) -> Opt<Au> {
                 // Use the min-content size in the relevant axis; for a box’s block size,
@@ -82,7 +88,14 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& conta
             [&](Keywords::FitContent) -> Opt<Au> {
                 // Use the fit-content size in the relevant axis, i.e. min(max-content, max(min-content, stretch)).
                 auto intrinsics = intrinsicSizes(box);
-                auto stretch = try$(stretchFitSize(box, Axis::INLINE, containingBlock, paddings, borders));
+                auto stretch = try$(stretchFitSize(
+                    box,
+                    Axis::INLINE,
+                    availableSpace.inline_,
+                    containingBlock,
+                    paddings.sum(Axis::INLINE) + borders.sum(Axis::INLINE)
+                ));
+
                 return Some(min(intrinsics.maxContentSize, max(intrinsics.minContentSize, stretch)));
             },
             [](auto const&) -> Opt<Au> {
@@ -135,7 +148,7 @@ IntrinsicSizes intrinsicSizes(Layout::Box const& box) {
 Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree) {
     auto input = Input{
         .constraints = constraints,
-        .metrics = computeMetrics(box, constraints.containingBlock),
+        .metrics = computeMetrics(box, constraints.availableSpace, constraints.containingBlock),
         .breakOpportunity = breakOpportunity,
         .breakTree = breakTree,
     };

@@ -103,43 +103,48 @@ struct LogicalInsets {
         };
     }
 
-    Math::Insets<T> toPhysical(Style::WritingMode writingMode, Style::Direction direction) const {
+    // https://drafts.csswg.org/css-writing-modes-3/#logical-to-physical
+    static LogicalInsets fromPhysical(Math::Insets<T> const& physical, Style::WritingMode writingMode, Style::Direction direction) {
+        auto const& top = physical.top;
+        auto const& right = physical.end;
+        auto const& bottom = physical.bottom;
+        auto const& left = physical.start;
+
         if (writingMode == Keywords::HORIZONTAL_TB and direction == Keywords::LTR) {
-            return Math::Insets{
-                blockStart,
-                inlineEnd,
-                blockEnd,
-                inlineStart,
-            };
+            return LogicalInsets{top, right, bottom, left};
         } else if (writingMode == Keywords::HORIZONTAL_TB and direction == Keywords::RTL) {
-            return Math::Insets{
-                blockStart,
-                inlineStart,
-                blockEnd,
-                inlineEnd,
-            };
+            return LogicalInsets{top, left, bottom, right};
         } else if (writingMode == Keywords::VERTICAL_RL and direction == Keywords::LTR) {
-            return Math::Insets{
-                inlineStart,
-                blockStart,
-                inlineEnd,
-                blockEnd,
-            };
+            return LogicalInsets{right, bottom, left, top};
+        } else if (writingMode == Keywords::VERTICAL_RL and direction == Keywords::RTL) {
+            return LogicalInsets{right, top, left, bottom};
         } else if (writingMode == Keywords::VERTICAL_LR and direction == Keywords::LTR) {
-            return Math::Insets{
-                inlineStart,
-                blockEnd,
-                inlineEnd,
-                blockStart,
-            };
+            return LogicalInsets{left, bottom, right, top};
+        } else if (writingMode == Keywords::VERTICAL_LR and direction == Keywords::RTL) {
+            return LogicalInsets{left, top, right, bottom};
         } else {
             logWarn("unsupported (writing-mode,direction): ({},{})", writingMode, direction);
-            return Math::Insets{
-                blockStart,
-                inlineEnd,
-                blockEnd,
-                inlineStart,
-            };
+            return LogicalInsets{top, right, bottom, left};
+        }
+    }
+
+    // https://drafts.csswg.org/css-writing-modes-3/#logical-to-physical
+    Math::Insets<T> toPhysical(Style::WritingMode writingMode, Style::Direction direction) const {
+        if (writingMode == Keywords::HORIZONTAL_TB and direction == Keywords::LTR) {
+            return Math::Insets{blockStart, inlineEnd, blockEnd, inlineStart};
+        } else if (writingMode == Keywords::HORIZONTAL_TB and direction == Keywords::RTL) {
+            return Math::Insets{blockStart, inlineStart, blockEnd, inlineEnd};
+        } else if (writingMode == Keywords::VERTICAL_RL and direction == Keywords::LTR) {
+            return Math::Insets{inlineStart, blockStart, inlineEnd, blockEnd};
+        } else if (writingMode == Keywords::VERTICAL_RL and direction == Keywords::RTL) {
+            return Math::Insets{inlineEnd, blockStart, inlineStart, blockEnd};
+        } else if (writingMode == Keywords::VERTICAL_LR and direction == Keywords::LTR) {
+            return Math::Insets{inlineStart, blockEnd, inlineEnd, blockStart};
+        } else if (writingMode == Keywords::VERTICAL_LR and direction == Keywords::RTL) {
+            return Math::Insets{inlineEnd, blockEnd, inlineStart, blockStart};
+        } else {
+            logWarn("unsupported (writing-mode,direction): ({},{})", writingMode, direction);
+            return Math::Insets{blockStart, inlineEnd, blockEnd, inlineStart};
         }
     }
 

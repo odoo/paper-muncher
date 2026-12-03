@@ -11,19 +11,22 @@ struct IntrinsicContributions {
 };
 
 // https://www.w3.org/TR/css-sizing-3/#stretch-fit-sizing
-export Opt<Au> stretchFitSize(Layout::Box const& box, Axis axis, LogicalSize<Opt<Au>> containingBlock, LogicalInsets<Au> const& paddings, LogicalInsets<Au> const& borders) {
+export Opt<Au> stretchFitSize(Layout::Box const& box, Axis axis, AvailableSpace availableSpace, LogicalSize<Opt<Au>> containingBlock, Au paddingBorderSum) {
     // Stretch-fit sizing tries to set the box’s used size to the length necessary to make its principal box’s outer size as
     // close to filling the containing block as possible while still respecting the constraints imposed by
     // min-height/min-width/max-height/max-width.
 
+    logInfo("cb: {}", containingBlock.get(axis));
+    logInfo("availableSpace: {}", availableSpace.is<Au>());
+
     // If used in an axis where percentage sizes can resolve to a definite value
-    if (auto const& [cb] = containingBlock.get(axis)) {
+    if (containingBlock.get(axis) and availableSpace.is<Au>()) {
         // Sizes the margin box to fill the containing block exactly, treating auto margins as zero. (If this would make
         // the inner size negative, it instead sizes the margin box so that the inner size is zero.)
 
         auto resolver = Visitor{
             [&](Style::PxPercent const& calc) {
-                return Layout::resolve(calc, cb);
+                return Layout::resolve(calc, containingBlock.inline_.unwrapOr(0_au));
             },
             [](Keywords::Auto) {
                 return 0_au;
@@ -38,7 +41,7 @@ export Opt<Au> stretchFitSize(Layout::Box const& box, Axis axis, LogicalSize<Opt
                 return box.style->margin->top.visit(resolver) + box.style->margin->bottom.visit(resolver);
         }();
 
-        return Some(max(paddings.sum(axis) + borders.sum(axis), cb - marginSum));
+        return Some(max(paddingBorderSum, availableSpace.expect<Au>() - marginSum));
 
         // TODO
         // For in-flow block-level boxes that form an independent formatting context, use the space available to line

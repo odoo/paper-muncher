@@ -100,7 +100,13 @@ export struct BlockFormattingContext {
         Au autoInlineSize = 0_au;
         if (inlineSizeBehavior == AutoSizeBehavior::STRETCH_FIT and constraints.containingBlock.inline_) {
             autoInlineSize = clamp(
-                stretchFitSize(box, Axis::INLINE, constraints.containingBlock, metrics.paddings, metrics.borders).expect(),
+                stretchFitSize(
+                    box,
+                    Axis::INLINE,
+                    constraints.availableSpace.inline_,
+                    constraints.containingBlock,
+                    metrics.paddings.sum(Axis::INLINE) + metrics.borders.sum(Axis::INLINE)
+                ).expect(),
                 metrics.minSize.inline_.unwrapOr(0_au),
                 metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
             );
@@ -179,6 +185,10 @@ export struct BlockFormattingContext {
                 .containingBlock = {
                     Some(childCbInline),
                     NONE,
+                },
+                .availableSpace = {
+                    childCbInline,
+                    MAX_CONTENT,
                 },
                 .pendingMargin = pendingMargin,
                 .margins = childSpecifiedMargins,

@@ -265,7 +265,7 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 },
                 .availableSpace = {
                     pageRect.width,
-                    pageRect.height,
+                    Layout2::MAX_CONTENT,
                 },
 
                 // https://www.w3.org/TR/CSS22/box.html#collapsing-margins

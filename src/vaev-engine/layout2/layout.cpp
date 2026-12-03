@@ -8,7 +8,11 @@ import :layout2.base;
 
 namespace Vaev::Layout2 {
 
-export Metrics computeMetrics(Layout::Box const& box, LogicalSize<Opt<Au>> const& containingBlock);
+export Metrics computeMetrics(
+    Layout::Box const& box,
+    LogicalSize<AvailableSpace> const& availableSpace,
+    LogicalSize<Opt<Au>> const& containingBlock
+);
 
 // http://w3.org/TR/css-layout-api-1/#intrinsicsizes
 struct IntrinsicSizes {
