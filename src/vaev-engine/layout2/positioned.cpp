@@ -253,7 +253,6 @@ export Rc<Layout::Fragment> layoutAbsolutelyPositioned(Layout::Box& box, RectAu 
 
         // FIXME: Is this correct?
         .collapseMargins = false,
-        .margins = {}
     };
 
     auto frag = layout(box, constraints).expect<Placed>().fragment;

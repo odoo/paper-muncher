@@ -255,10 +255,6 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
             // FIXME: Extract into a layoutRoot, and investigate the right init params.
             // FIXME: Nospec POC.
             auto constraints = Layout2::Constraints{
-                .knownSize = {
-                    Some(pageRect.width),
-                    Some(pageRect.height),
-                },
                 .containingBlock = {
                     Some(pageRect.width),
                     Some(pageRect.height),
@@ -272,9 +268,6 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 // - Margins of the root element's box do not collapse.
                 .collapseMargins = false,
 
-                // NoSpec AF >.<
-                .margins = Layout2::LogicalInsets<Opt<Au>>::all(Some(0_au)),
-
                 .fragmentainer = Some(Layout2::Fragmentainer{
                     .type = Layout2::Fragmentainer::Type::PAGE,
                     .direction = Layout2::Fragmentainer::Direction::VERTICAL,
@@ -287,7 +280,8 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 contentRoot,
                 constraints,
                 NONE,
-                continuation
+                continuation,
+                true
             );
 
             auto placed = output.visit(
@@ -301,7 +295,8 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                         contentRoot,
                         constraints,
                         Some(needsEarlierBreak.opportunity),
-                        continuation
+                        continuation,
+                        true
                     );
 
                     return relayoutOutput.take<Layout2::Placed>();

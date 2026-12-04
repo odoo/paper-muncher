@@ -119,7 +119,6 @@ export struct WebView {
             rootFrag = Some(Layout2::layout(
                 *root,
                 Layout2::Constraints{
-                    .knownSize = {Some(viewport.width), NONE},
                     .containingBlock = {
                         Some(viewport.width),
                         Some(viewport.height),
@@ -132,9 +131,6 @@ export struct WebView {
                     // https://www.w3.org/TR/CSS22/box.html#collapsing-margins
                     // - Margins of the root element's box do not collapse.
                     .collapseMargins = false,
-
-                    // NoSpec AF >.<
-                    .margins = Layout2::LogicalInsets<Opt<Au>>::all(Some(0_au)),
                 },
                 NONE,
                 NONE,

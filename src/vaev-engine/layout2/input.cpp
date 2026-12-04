@@ -30,7 +30,6 @@ export struct Constraints {
     bool collapseMargins = true;
     PendingMargin pendingMargin = PendingMargin{};
 
-    LogicalInsets<Opt<Au>> margins;
     bool truncateBlockStartMargin = false;
 
     Opt<Fragmentainer> fragmentainer = NONE;

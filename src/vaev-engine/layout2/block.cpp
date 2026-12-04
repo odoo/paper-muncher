@@ -128,13 +128,16 @@ export struct BlockFormattingContext {
             autoInlineSize = metrics.borders.sum(Axis::INLINE) + metrics.paddings.sum(Axis::INLINE);
         }
 
+        auto blockMargins = resolveBlockMargins(*box.style, constraints.containingBlock);
+
         PendingMargin pendingMargin = constraints.pendingMargin;
 
         if (constraints.truncateBlockStartMargin) {
             pendingMargin = {};
         } else {
-            // FIXME: Is this correct?
-            pendingMargin.add(constraints.margins.blockStart.unwrapOr(0_au));
+            // https://www.w3.org/TR/CSS22/visudet.html#normal-block
+            // If 'margin-top', or 'margin-bottom' are 'auto', their used value is 0. If 'height' is 'auto',
+            pendingMargin.add(blockMargins.v0.unwrapOr(0_au));
         }
 
         Opt<Au> blockOffset = NONE;
@@ -202,8 +205,6 @@ export struct BlockFormattingContext {
                 continue;
             }
 
-            auto childSpecifiedMargins = resolveMargins(*child.style, {Some(childCbInline), NONE});
-
             Opt<Fragmentainer> childFragmentainer = NONE;
 
             if (auto const& [fragmentainer] = constraints.fragmentainer) {
@@ -220,7 +221,6 @@ export struct BlockFormattingContext {
                     MAX_CONTENT,
                 },
                 .pendingMargin = pendingMargin,
-                .margins = childSpecifiedMargins,
                 .truncateBlockStartMargin = continuation and not continuation->preservedMargin and isEmpty(fragBuilder._children),
                 .fragmentainer = childFragmentainer,
             };
@@ -368,6 +368,7 @@ export struct BlockFormattingContext {
             }
 
             auto childSize = LogicalSize<Au>::fromPhysical(placed.fragment->borderBox().size(), box.style->writingMode);
+            auto childSpecifiedMargins = resolveMargins(*child.style, {Some(childCbInline), NONE});
 
             auto inlineMargins = solveInlineMargins(
                 Some(childSize.inline_),
@@ -504,8 +505,9 @@ export struct BlockFormattingContext {
             pendingMargin = PendingMargin{};
         }
 
-        // FIXME: Are we allowed to unwrap?
-        pendingMargin.add(constraints.margins.blockEnd.unwrapOr(0_au));
+        // https://www.w3.org/TR/CSS22/visudet.html#normal-block
+        // If 'margin-top', or 'margin-bottom' are 'auto', their used value is 0. If 'height' is 'auto',
+        pendingMargin.add(blockMargins.v1.unwrapOr(0_au));
 
         logInfo("Returned Placed::Completed {}", size);
 
