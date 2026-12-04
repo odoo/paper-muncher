@@ -96,16 +96,16 @@ InsetsAu computeBorders(Box& box) {
     InsetsAu res;
     auto borders = box.style->borders;
 
-    if (borders->top.style != Gfx::BorderStyle::NONE)
+    if (not oneOf(borders->top.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
         res.top = _snapLengthAsBorderWidth(Layout::resolve(borders->top.width));
 
-    if (borders->end.style != Gfx::BorderStyle::NONE)
+    if (not oneOf(borders->end.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
         res.end = _snapLengthAsBorderWidth(Layout::resolve(borders->end.width));
 
-    if (borders->bottom.style != Gfx::BorderStyle::NONE)
+    if (not oneOf(borders->bottom.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
         res.bottom = _snapLengthAsBorderWidth(Layout::resolve(borders->bottom.width));
 
-    if (borders->start.style != Gfx::BorderStyle::NONE)
+    if (not oneOf(borders->start.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
         res.start = _snapLengthAsBorderWidth(Layout::resolve(borders->start.width));
 
     return res;
