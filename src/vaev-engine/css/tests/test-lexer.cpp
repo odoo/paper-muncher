@@ -313,6 +313,21 @@ test$("vaev-css-lex-comment-whitespace") {
     return Ok();
 }
 
+test$("vaev-css-lex-escape") {
+    Lexer l{"dark\\:bg-steel-800{"};
+    assertEq$(l.next(), Token::ident("dark:bg-steel-800"));
+    assertEq$(l.next(), Token::leftCurlyBracket("{"));
+
+    assertEq$(lex("md\\:text-\\[3\\.50rem\\]"), Token::ident("md:text-[3.50rem]"));
+    assertEq$(lex("\\32 xl"), Token::ident("2xl"));
+    assertEq$(lex("r\\67 b("), Token::function("rgb("));
+    assertEq$(lex("#a\\:b"), Token::hash("#a:b"));
+    assertEq$(lex("@l\\61yer"), Token::atKeyword("@layer"));
+    assertEq$(lex("10\\70x"), Token::dimension("10px"));
+
+    return Ok();
+}
+
 test$("vaev-css-lex-end-of-file") {
     auto t = lex("");
     assertEq$(t.type, Token::END_OF_FILE);

@@ -160,12 +160,10 @@ static auto const RE_WHITESPACE_TOKEN = Re::oneOrMore(Re::either(Re::space(), Re
 static auto const RE_ESCAPE = Re::chain(
     '\\'_re,
     Re::either(
-        Re::oneOrMore(
-            Re::negate(
-                Re::either(
-                    Re::xdigit(),
-                    RE_NEWLINE
-                )
+        Re::negate(
+            Re::either(
+                Re::xdigit(),
+                RE_NEWLINE
             )
         ),
         Re::chain(
@@ -274,23 +272,59 @@ export struct Lexer {
         : _scan(scan) {
     }
 
-    Token _nextIdent(Io::SScan& s) const {
-        if (not s.skip('('))
-            return {Token::IDENT, s.end()};
+    // https://www.w3.org/TR/css-syntax-3/#ident-code-point
+    static bool _isIdentCodepoint(Rune c) {
+        // An ident-start code point, a digit, or U+002D HYPHEN-MINUS (-).
+        return isAsciiAlpha(c) or c >= 0x80 or c == '_' or isAsciiDigit(c) or c == '-';
+    }
 
-        if (eqCi(s.end(), "url("s)) {
+    // https://www.w3.org/TR/css-syntax-3/#consume-name
+    void _consumeIdentSequence(Io::SScan& s, StringBuilder& result) const {
+        // Repeatedly consume the next input code point from the stream:
+        while (not s.ended()) {
+            // ident code point
+            if (_isIdentCodepoint(s.peek())) {
+                // Append the code point to result.
+                result.append(s.next());
+            }
+            // the stream starts with a valid escape
+            else if (_checkValidEscape(s)) {
+                // Consume an escaped code point. Append the returned code point to result.
+                s.next();
+                result.append(_consumeEscapeCodepoint(s));
+            }
+            // anything else
+            else {
+                // Reconsume the current input code point. Return result.
+                return;
+            }
+        }
+    }
+
+    // https://www.w3.org/TR/css-syntax-3/#consume-ident-like-token
+    Token _consumeIdentLikeToken(Io::SScan& s) const {
+        // Consume an ident sequence, and let string be the result.
+        StringBuilder string;
+        _consumeIdentSequence(s, string);
+
+        if (not s.skip('('))
+            return {Token::IDENT, string.take()};
+
+        string.append('(');
+        auto name = string.take();
+        if (eqCi(name.str(), "url("s)) {
             if (s.ahead(Re::zeroOrMore(RE_WHITESPACE) & RE_QUOTES)) {
-                return {Token::FUNCTION, s.end()};
+                return {Token::FUNCTION, name};
             }
             s.skip(RE_URL);
             return {Token::URL, s.end()};
         }
 
-        return {Token::FUNCTION, s.end()};
+        return {Token::FUNCTION, name};
     }
 
     // https://www.w3.org/TR/css-syntax-3/#check-if-two-code-points-are-a-valid-escape
-    bool _checkValidEscape(Io::SScan& s) {
+    bool _checkValidEscape(Io::SScan& s) const {
         if (s.ended())
             return false;
         // If the first code point is not U+005C REVERSE SOLIDUS (\), return false.
@@ -410,25 +444,34 @@ export struct Lexer {
             return {Token::COLON, s.end()};
         } else if (s.skip(RE_COMMA)) {
             return {Token::COMMA, s.end()};
-        } else if (s.skip(RE_HASH)) {
-            return {Token::HASH, s.end()};
+        } else if (s.ahead(RE_HASH)) {
+            StringBuilder hash;
+            hash.append(s.next());
+            _consumeIdentSequence(s, hash);
+            return {Token::HASH, hash.take()};
         } else if (s.skip("<!--")) {
             return {Token::CDO, s.end()};
         } else if (s.skip("-->")) {
             return {Token::CDC, s.end()};
         } else if (s.skip(RE_NUMBER)) {
             // https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
-            if (s.skip(RE_IDENTIFIER)) {
-                return {Token::DIMENSION, s.end()};
+            if (s.ahead(RE_IDENTIFIER)) {
+                StringBuilder dimension;
+                dimension.append(s.end());
+                _consumeIdentSequence(s, dimension);
+                return {Token::DIMENSION, dimension.take()};
             } else if (s.skip(Re::single('%'))) {
                 return {Token::PERCENTAGE, s.end()};
             } else {
                 return {Token::NUMBER, s.end()};
             }
-        } else if (s.skip(RE_IDENTIFIER)) {
-            return _nextIdent(s);
-        } else if (s.skip(RE_AT_KEYWORD)) {
-            return {Token::AT_KEYWORD, s.end()};
+        } else if (s.ahead(RE_IDENTIFIER)) {
+            return _consumeIdentLikeToken(s);
+        } else if (s.ahead(RE_AT_KEYWORD)) {
+            StringBuilder atKeyword;
+            atKeyword.append(s.next());
+            _consumeIdentSequence(s, atKeyword);
+            return {Token::AT_KEYWORD, atKeyword.take()};
         } else if (s.peek() == '"' or s.peek() == '\'') {
             return _consumeStringToken(s);
         } else {
