@@ -608,6 +608,85 @@ export Res<SelectorList> parseSelector(Str input, NamespaceScope const& ns = {})
     return parseSelector(c, ns);
 }
 
+// MARK: Nested Selector -------------------------------------------------------
+
+static void _bindNestingSelector(auto& node, Rc<SelectorList> const& parent) {
+    using T = Meta::RemoveConstVolatileRef<decltype(node)>;
+
+    if constexpr (Meta::Same<T, NestingSelector>) {
+        node.parent = Some(parent);
+    } else if constexpr (requires { typename T::Inner; }) {
+        for (auto& child : node)
+            _bindNestingSelector(child, parent);
+    } else if constexpr (Meta::Same<T, SubclassSelector>) {
+        node.visit([&](auto& selector) {
+            _bindNestingSelector(selector, parent);
+        });
+    } else if constexpr (Meta::Derive<ComplexSelectorUnit, T>) {
+        if (auto& [compound] = node.selector)
+            _bindNestingSelector(compound.subclasses, parent);
+    } else if constexpr (Meta::Same<T, ComplexSelector>) {
+        _bindNestingSelector(node.lhs, parent);
+        _bindNestingSelector(node.rhs, parent);
+    } else if constexpr (Meta::Same<T, ChildIndexPseudoClass>) {
+        _bindNestingSelector(node.s, parent);
+    } else if constexpr (requires { node.selectors; }) {
+        _bindNestingSelector(node.selectors, parent);
+    }
+}
+
+// https://drafts.csswg.org/css-nesting-1/#contain-the-nesting-selector
+// A selector is said to contain the nesting selector if, when it was parsed as any type of selector, a <delim-token>
+// with the value "&" (U+0026 AMPERSAND) was encountered.
+static bool _containsNestingSelector(Slice<Css::Sst> content) {
+    return iter(content) | Any([](Css::Sst const& sst) {
+               if (sst == Css::Token::delim("&"))
+                   return true;
+               return _containsNestingSelector(sst.content);
+           });
+}
+
+// https://drafts.csswg.org/css-nesting-1/#syntax
+static Res<ComplexSelector> _parseNestedComplexSelector(Cursor<Css::Sst>& s, Rc<SelectorList> const& parent, NamespaceScope const& ns) {
+    auto start = s;
+    auto combinator = _parseCombinator(s);
+    Css::eatWhitespace(s);
+
+    auto res = try$(_parseComplexSelector(s, ns));
+
+    // If a selector in the <relative-selector-list> does not start with a combinator but does contain the nesting
+    // selector, it is interpreted as a non-relative selector.
+    if (not combinator and _containsNestingSelector(sub(start, 0, start.len() - s.len())))
+        return Ok(std::move(res));
+
+    // Nested rules with relative selectors include the specificity of their implied nesting selector.
+    CombinatedComplexSelectorUnit nesting;
+    nesting.selector = Some(CompoundSelector{.subclasses = {NestingSelector{.parent = Some(parent)}}});
+    nesting.combinator = combinator.unwrapOr(SelectorCombinator::DESCENDANT);
+    res.lhs.pushFront(std::move(nesting));
+    return Ok(std::move(res));
+}
+
+// https://drafts.csswg.org/css-nesting-1/#syntax
+// A nested style rule accepts a <relative-selector-list> as its prelude (rather than just a <selector-list>).
+export Res<SelectorList> parseNestedSelector(Cursor<Css::Sst>& s, Rc<SelectorList> const& parent, NamespaceScope const& ns = {}) {
+    SelectorList res;
+    while (true) {
+        Css::eatWhitespace(s);
+        res.pushBack(try$(_parseNestedComplexSelector(s, parent, ns)));
+        Css::eatWhitespace(s);
+
+        if (s.ended())
+            break;
+
+        if (not s.skip(Css::Token::COMMA))
+            return Error::invalidData("unexpected token in selector list");
+    }
+
+    _bindNestingSelector(res, parent);
+    return Ok(std::move(res));
+}
+
 // MARK: Relative Selector -----------------------------------------------------
 
 // https://www.w3.org/TR/selectors-4/#typedef-relative-selector

@@ -56,6 +56,12 @@ struct RuleIndex {
 
     static Opt<BucketKey> _bucketFor(SubclassSelector const& selector) {
         return selector.visit(
+            [&](NestingSelector const& s) -> Opt<BucketKey> {
+                if (auto const& [parent] = s.parent)
+                    if (parent->len() == 1)
+                        return _bucketFor(first(*parent));
+                return NONE;
+            },
             [&](IdSelector const& s) -> Opt<BucketKey> {
                 return Some(BucketKey{Bucket::ID, s.id.str()});
             },

@@ -239,10 +239,16 @@ export struct TypedChildIndexPseudoClass {
 
 // https://www.w3.org/TR/css-nesting-1/#nest-selector
 export struct NestingSelector {
-    bool operator==(NestingSelector const&) const = default;
+    // NOTE: The selector list of the parent style rule, NONE when not used in the selector of a nested style rule.
+    Opt<Rc<SelectorList>> parent = NONE;
+
+    bool operator==(NestingSelector const&) const;
 
     void repr(Io::Emit& e) const {
-        e("(nesting-selector)");
+        if (auto const& [p] = parent)
+            e("(nesting-selector {})", *p);
+        else
+            e("(nesting-selector)");
     }
 };
 
@@ -354,5 +360,7 @@ bool SpecificityAdjustmentPseudoClass::operator==(SpecificityAdjustmentPseudoCla
 bool RelationalPseudoClass::operator==(RelationalPseudoClass const&) const = default;
 
 bool ChildIndexPseudoClass::operator==(ChildIndexPseudoClass const&) const = default;
+
+bool NestingSelector::operator==(NestingSelector const&) const = default;
 
 } // namespace Vaev::Style

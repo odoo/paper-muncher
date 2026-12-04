@@ -1,0 +1,259 @@
+<tests>
+
+<test name="select-nesting">
+    <container>
+        <html xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                div, section {
+                    display: block;
+                    width: 100px;
+                    margin: 0;
+                    padding: 0;
+                }
+
+                div {
+                    height: 20px;
+                }
+            </style>
+        </head>
+
+        <body>
+            <slot />
+        </body>
+
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div style="background-color: green;" />
+        <div style="background-color: green;" />
+        <div style="background-color: green;" />
+    </rendering>
+
+    <rendering help="nested rules without the nesting selector are relative to their parent">
+        <style>
+            section {
+                div {
+                    background-color: green;
+                }
+            }
+        </style>
+        <section>
+            <div />
+            <div />
+            <div />
+        </section>
+    </rendering>
+
+    <rendering help="nested rules can start with a combinator">
+        <style>
+            section {
+                > div {
+                    background-color: green;
+                }
+
+                + div {
+                    background-color: red;
+                }
+            }
+        </style>
+        <section>
+            <div />
+            <div />
+            <div />
+        </section>
+    </rendering>
+
+    <rendering help="the nesting selector represents the elements matched by the parent rule">
+        <style>
+            .a, .b {
+                &amp;.c {
+                    background-color: green;
+                }
+
+                &amp;.d {
+                    background-color: red;
+                }
+            }
+        </style>
+        <div class="a c" />
+        <div class="b c" />
+        <div class="a c" />
+        <div class="d" />
+    </rendering>
+
+    <rendering help="the nesting selector can appear anywhere in the selector">
+        <style>
+            div {
+                section &amp; {
+                    background-color: green;
+                }
+
+                .nope &amp; {
+                    background-color: red;
+                }
+            }
+        </style>
+        <section>
+            <div />
+            <div />
+            <div />
+        </section>
+    </rendering>
+
+    <rendering help="the nesting selector can be nested in other selectors">
+        <style>
+            div {
+                &amp;:not(.a &amp;) {
+                    background-color: green;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <rendering help="the nesting selector has the specificity of its parent selector list">
+        <style>
+            .a, #b {
+                div {
+                    background-color: green;
+                }
+            }
+
+            section div.c {
+                background-color: red;
+            }
+        </style>
+        <section class="a">
+            <div class="c" />
+            <div class="c" />
+            <div class="c" />
+        </section>
+    </rendering>
+
+    <rendering help="nested rules come after their parent rule">
+        <style>
+            div {
+                background-color: red;
+
+                &amp; {
+                    background-color: green;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <rendering help="declarations after nested rules come after them">
+        <style>
+            div {
+                background-color: red;
+
+                &amp; {
+                    background-color: red;
+                }
+
+                background-color: green;
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <rendering help="nested group rules use the parent rule selector">
+        <style>
+            div {
+                @media all {
+                    background-color: green;
+
+                    &amp;.a {
+                        background-color: red;
+                    }
+                }
+
+                @supports (display: block) {
+                    &amp; {
+                        width: 100px;
+                    }
+                }
+
+                @supports not (display: block) {
+                    background-color: red;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <rendering help="nested declarations rules match the pseudo-elements of their parent rule">
+        <style>
+            div {
+                height: auto;
+            }
+
+            div::before {
+                content: "";
+                display: block;
+                height: 20px;
+
+                @media all {
+                    background-color: green;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <rendering help="invalid nested rules are ignored">
+        <style>
+            div {
+                background-color: green;
+
+                &amp;:not-a-pseudo-class {
+                    background-color: red;
+                }
+
+                @font-face {
+                    font-family: foo;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </rendering>
+
+    <error help="the nesting selector can't represent pseudo-elements">
+        <style>
+            div::before {
+                content: "";
+                display: block;
+                height: 20px;
+
+                &amp; {
+                    background-color: green;
+                }
+            }
+        </style>
+        <div />
+        <div />
+        <div />
+    </error>
+</test>
+
+</tests>
