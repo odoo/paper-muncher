@@ -180,8 +180,6 @@ export struct BlockFormattingContext {
             metrics.borders.blockStart + metrics.paddings.blockStart
         };
 
-        Au consumedBlockSize = 0_au;
-
         Style::BreakBetween previousBreakAfter = Keywords::AUTO;
 
         usize start = 0;

@@ -145,7 +145,16 @@ IntrinsicSizes intrinsicSizes(Layout::Box const& box) {
     }
 }
 
-Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree, bool root) {
+Output _dispatchLayout(Layout::Box& box, Input const& input) {
+    if (box.style->display == Style::Display::BLOCK) {
+        return BlockFormattingContext{}.run(box, input);
+    } else {
+        logWarn("falling back to bfc");
+        return BlockFormattingContext{}.run(box, input);
+    }
+}
+
+Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree) {
     auto input = Input{
         .constraints = constraints,
         .metrics = computeMetrics(box, constraints.availableSpace, constraints.containingBlock),
@@ -153,22 +162,72 @@ Output layout(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportu
         .breakTree = breakTree,
     };
 
-    Output output = [&] {
-        if (box.style->display == Style::Display::BLOCK) {
-            return BlockFormattingContext{}.run(box, input);
-        } else {
-            logWarn("falling back to bfc");
-            return BlockFormattingContext{}.run(box, input);
-        }
-    }();
+    Output output = _dispatchLayout(box, input);
 
-    if (auto placed = output.is<Placed>(); placed and (root or isAbsolutePositioningContainingBlock(*box.style))) {
+    if (auto placed = output.is<Placed>(); placed and (isAbsolutePositioningContainingBlock(*box.style))) {
         auto containingBlock = containingBlockForAbsolutelyPositioned(placed->fragment);
 
         for (auto& oof : placed->outOfFlowChildren) {
             auto frag = layoutAbsolutelyPositioned(oof.placeholder->_box, containingBlock, oof.staticPosition);
             placed->fragment->_children.pushBack(frag);
             oof.placeholder->fragment = Some(frag);
+        }
+    }
+
+    return output;
+}
+
+Output layoutRoot(Layout::Box& box, Constraints const& constraints, Opt<BreakOpportunity const&> breakOpportunity, Opt<BreakNode const&> breakTree) {
+    auto metrics = computeMetrics(box, constraints.availableSpace, constraints.containingBlock);
+
+    auto input = Input{
+        .constraints = constraints,
+        .metrics = metrics,
+        .breakOpportunity = breakOpportunity,
+        .breakTree = breakTree,
+    };
+
+    Output output = _dispatchLayout(box, input);
+
+    if (auto placed = output.is<Placed>()) {
+        auto absPosContainingBlock = containingBlockForAbsolutelyPositioned(placed->fragment);
+
+        for (auto& oof : placed->outOfFlowChildren) {
+            auto frag = layoutAbsolutelyPositioned(oof.placeholder->_box, absPosContainingBlock, oof.staticPosition);
+            placed->fragment->_children.pushBack(frag);
+            oof.placeholder->fragment = Some(frag);
+        }
+
+        // NOTE: Ugly fixups on the fragment, fix when the legacy layout engine will be removed.
+        {
+            auto frag = placed->fragment;
+
+            auto preferredMargins = resolveMargins(*box.style, constraints.containingBlock);
+
+            auto inlineMargins = BlockFormattingContext::solveInlineMargins(
+                Some(frag->borderBox().width),
+                constraints.containingBlock.inline_.unwrapOr(0_au),
+                preferredMargins.inlineStart,
+                preferredMargins.inlineEnd
+            );
+
+            auto usedMargins = LogicalInsets{
+                inlineMargins.x,
+                inlineMargins.y,
+                preferredMargins.blockStart.unwrapOr(0_au),
+                preferredMargins.blockEnd.unwrapOr(0_au),
+            };
+
+            auto writingMode = box.style->writingMode;
+            auto direction = box.style->direction;
+
+            if (auto [boxFrag] = frag.is<Layout::BoxFragment>()) {
+                boxFrag.metrics.position = Vec2Au{
+                    usedMargins.inlineStart,
+                    usedMargins.blockStart,
+                };
+                boxFrag.metrics.margin = usedMargins.toPhysical(writingMode, direction);
+            }
         }
     }
 

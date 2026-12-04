@@ -115,8 +115,7 @@ export struct WebView {
         auto viewport = Layout::resolve(_area.viewport);
         Opt<Rc<Layout::Fragment>> rootFrag = NONE;
         if (layout2) {
-            // FIXME: Extract into a layoutRoot, and investigate the right init params.
-            rootFrag = Some(Layout2::layout(
+            rootFrag = Some(Layout2::layoutRoot(
                 *root,
                 Layout2::Constraints{
                     .containingBlock = {
@@ -133,8 +132,7 @@ export struct WebView {
                     .collapseMargins = false,
                 },
                 NONE,
-                NONE,
-                true
+                NONE
             ).is<Layout2::Placed>()->fragment);
 
             Layout2::absolutize(*rootFrag);

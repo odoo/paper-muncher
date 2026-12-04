@@ -252,8 +252,6 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 _resolvePageMargin(settings.margins, *pageStyle->style->margin, pageRect)
             );
 
-            // FIXME: Extract into a layoutRoot, and investigate the right init params.
-            // FIXME: Nospec POC.
             auto constraints = Layout2::Constraints{
                 .containingBlock = {
                     Some(pageRect.width),
@@ -276,12 +274,11 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 }),
             };
 
-            auto output = Layout2::layout(
+            auto output = Layout2::layoutRoot(
                 contentRoot,
                 constraints,
                 NONE,
-                continuation,
-                true
+                continuation
             );
 
             auto placed = output.visit(
@@ -291,12 +288,11 @@ export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Pr
                 [&](Layout2::NeedsEarlierBreak& needsEarlierBreak) -> Layout2::Placed {
                     logInfo("Relayout: {}", needsEarlierBreak.opportunity);
 
-                    auto relayoutOutput = layout(
+                    auto relayoutOutput = layoutRoot(
                         contentRoot,
                         constraints,
                         Some(needsEarlierBreak.opportunity),
-                        continuation,
-                        true
+                        continuation
                     );
 
                     return relayoutOutput.take<Layout2::Placed>();

@@ -27,8 +27,14 @@ export Output layout(
     Layout::Box& box,
     Constraints const& constraints,
     Opt<BreakOpportunity const&> breakOpportunity = NONE,
-    Opt<BreakNode const&> breakTree = NONE,
-    bool root = false
+    Opt<BreakNode const&> breakTree = NONE
+);
+
+export Output layoutRoot(
+    Layout::Box& box,
+    Constraints const& constraints,
+    Opt<BreakOpportunity const&> breakOpportunity = NONE,
+    Opt<BreakNode const&> breakTree = NONE
 );
 
 } // namespace Vaev::Layout2
