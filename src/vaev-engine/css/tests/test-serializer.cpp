@@ -38,6 +38,17 @@ test$("vaev-css-serialize-tokens") {
     return Ok();
 }
 
+test$("vaev-css-serialize-escaped-tokens") {
+    assertEq$(_serializeValue("dark\\:x"), "dark\\:x"s);
+    assertEq$(_serializeValue("\\32 xl"), "\\32 xl"s);
+    assertEq$(_serializeValue("\\-"), "\\-"s);
+    assertEq$(_serializeValue("r\\67 b(1)"), "rgb(1)"s);
+    assertEq$(_serializeValue("#a\\:b"), "#a\\:b"s);
+    assertEq$(_serializeValue("#123"), "#123"s);
+    assertEq$(_serializeValue("10\\70x"), "10px"s);
+    return Ok();
+}
+
 test$("vaev-css-serialize-string") {
     assertEq$(_serializeFunc("f(\"a\")"), "f(\"a\")"s);
     assertEq$(_serializeFunc("f('a')"), "f(\"a\")"s);

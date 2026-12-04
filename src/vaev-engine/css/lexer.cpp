@@ -243,7 +243,7 @@ static auto const RE_HASH = Re::chain(
 );
 
 // https://www.w3.org/TR/css-syntax-3/#consume-number
-static auto const RE_NUMBER = Re::chain(
+export auto const RE_NUMBER = Re::chain(
     RE_OPERATOR,
     Re::either(
         Re::chain(

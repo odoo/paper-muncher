@@ -97,11 +97,13 @@ static Res<> _serialize(Io::TextWriter& w, AttributeSelector const& selector) {
 }
 
 static Res<> _serialize(Io::TextWriter& w, ClassSelector const& selector) {
-    return Io::format(w, ".{}", selector.class_);
+    try$(w.writeRune('.'));
+    return Css::serializeIdentifier(w, selector.class_);
 }
 
 static Res<> _serialize(Io::TextWriter& w, IdSelector const& selector) {
-    return Io::format(w, "#{}", selector.id);
+    try$(w.writeRune('#'));
+    return Css::serializeIdentifier(w, selector.id.str());
 }
 
 static Res<> _serialize(Io::TextWriter& w, PseudoElementSelector const& selector) {
