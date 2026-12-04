@@ -1,7 +1,3 @@
-module;
-
-#include <karm/macros>
-
 export module Vaev.Engine:layout2.block;
 
 import Karm.Logger;
@@ -102,31 +98,46 @@ export struct BlockFormattingContext {
         );
     }
 
+    static Au inlineSize(Layout::Box const& box, Constraints const& constraints, Metrics const& metrics) {
+        if (auto const& [known] = constraints.knownSize.inline_)
+            return known;
+
+        if (auto const& [preferred] = metrics.size.inline_) {
+            return clamp(
+                preferred,
+                metrics.minSize.inline_.unwrapOr(0_au),
+                metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
+            );
+        }
+
+        Au stretch = *stretchFitSize(
+            box,
+            Axis::INLINE,
+            constraints.availableSpace.inline_,
+            constraints.containingBlock,
+            metrics.paddings.sum(Axis::INLINE) + metrics.borders.sum(Axis::INLINE)
+        );
+
+        Au autoSize = 0_au;
+        if (constraints.inlineAutoSizeBehavior == AutoSizeBehavior::STRETCH_FIT) {
+            autoSize = stretch;
+        } else {
+            auto intrinsics = intrinsicSizes(box);
+            autoSize = clamp(autoSize, intrinsics.minContentSize, intrinsics.maxContentSize);
+        }
+
+        return clamp(
+            autoSize,
+            metrics.minSize.inline_.unwrapOr(0_au),
+            metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
+        );
+    }
+
     Output run(Layout::Box& box, Input const& input) {
         auto const& [constraints, metrics, opportunity, continuation] = input;
 
         auto fragBuilder = FragBuilder{box};
         auto outOfFlowChildren = Vec<OutOfFlowBox>{};
-
-        auto inlineSizeBehavior = input.constraints.inlineAutoSizeBehavior;
-
-        Au autoInlineSize = 0_au;
-        if (inlineSizeBehavior == AutoSizeBehavior::STRETCH_FIT and constraints.containingBlock.inline_) {
-            autoInlineSize = clamp(
-                stretchFitSize(
-                    box,
-                    Axis::INLINE,
-                    constraints.availableSpace.inline_,
-                    constraints.containingBlock,
-                    metrics.paddings.sum(Axis::INLINE) + metrics.borders.sum(Axis::INLINE)
-                )
-                    .expect(),
-                metrics.minSize.inline_.unwrapOr(0_au),
-                metrics.maxSize.inline_.unwrapOr(Limits<Au>::MAX)
-            );
-        } else {
-            autoInlineSize = metrics.borders.sum(Axis::INLINE) + metrics.paddings.sum(Axis::INLINE);
-        }
 
         auto blockMargins = resolveBlockMargins(*box.style, constraints.containingBlock);
 
@@ -180,7 +191,9 @@ export struct BlockFormattingContext {
         if (opportunity)
             end = opportunity->inner ? opportunity->index + 1 : opportunity->index;
 
-        auto childCbInline = input.metrics.size.inline_.unwrapOr(autoInlineSize) -
+        auto usedInlineSize = inlineSize(box, constraints, metrics);
+
+        auto childCbInline = usedInlineSize -
                              metrics.borders.sum(Axis::INLINE) -
                              metrics.paddings.sum(Axis::INLINE);
 
@@ -282,7 +295,7 @@ export struct BlockFormattingContext {
 
             if (constraints.fragmentainer and not isEmpty(fragBuilder._children) and forcedBreak(maybeForcedBreak, *constraints.fragmentainer)) {
                 return Placed{
-                    .fragment = fragBuilder.buildBox(input, {autoInlineSize, cursor.height}),
+                    .fragment = fragBuilder.buildBox(input, {usedInlineSize, cursor.height}),
                     .blockOffset = blockOffset,
                     .initialBreakBefore = initialBreakBefore,
                     .breakState = Broke{
@@ -337,7 +350,7 @@ export struct BlockFormattingContext {
                     }
 
                     auto size = LogicalSize{
-                        input.metrics.size.inline_.unwrapOr(autoInlineSize),
+                        usedInlineSize,
                         input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
                     };
 
@@ -429,7 +442,7 @@ export struct BlockFormattingContext {
 
                 logInfo("[{i}] Bubbling Placed::Broke", i);
                 return Placed{
-                    .fragment = fragBuilder.buildBox(input, {autoInlineSize, cursor.height}),
+                    .fragment = fragBuilder.buildBox(input, {usedInlineSize, cursor.height}),
                     .blockOffset = blockOffset,
                     .initialBreakBefore = initialBreakBefore,
                     .breakState = Broke{
@@ -461,7 +474,7 @@ export struct BlockFormattingContext {
 
         if (opportunity and not opportunity->inner) {
             auto size = LogicalSize{
-                input.metrics.size.inline_.unwrapOr(autoInlineSize),
+                usedInlineSize,
                 input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
             };
 
@@ -496,7 +509,7 @@ export struct BlockFormattingContext {
         auto finalBreakAfter = max(previousBreakAfter, box.style->break_->after);
 
         auto size = LogicalSize{
-            input.metrics.size.inline_.unwrapOr(autoInlineSize),
+            usedInlineSize,
             input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
         };
 
