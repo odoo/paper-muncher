@@ -277,6 +277,13 @@ export bool matchPseudoClass(Dom::Element const& el, PseudoClass pseudoClass) {
     case PseudoClass::EMPTY:
         return _matchEmpty(el);
 
+    // https://drafts.csswg.org/css-scoping-1/#selectordef-host
+    // The :host pseudo-class, when evaluated in the context of a shadow tree, matches the shadow tree’s shadow host.
+    // In any other context, it matches nothing.
+    // NOTE: Shadow trees are not supported.
+    case PseudoClass::HOST:
+        return false;
+
     // https://html.spec.whatwg.org/multipage/semantics-other.html#selector-checked
     case PseudoClass::CHECKED:
         // The :checked pseudo-class must match any element falling into one of the following categories:

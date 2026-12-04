@@ -286,6 +286,7 @@ test$("vaev-style-parse-pseudo-classes") {
     assertEq$(try$(_roundtrip(".class :last-child")), ".class :last-child"s);
     assertEq$(try$(_roundtrip("html:hover")), "html:hover"s);
     assertEq$(try$(_roundtrip(":ROOT")), ":root"s);
+    assertEq$(try$(_roundtrip(":root, :host")), ":root, :host"s);
 
     assertNot$(parseSelector(":nth-of-type(3n+1 of .class)"));
     assertNot$(parseSelector(":nth-last-of-type(3n+1 of .class)"));
