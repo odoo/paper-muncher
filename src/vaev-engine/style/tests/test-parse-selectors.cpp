@@ -44,6 +44,8 @@ test$("vaev-style-parse-simple-selectors") {
     assertEq$(try$(_roundtrip(" html")), "html"s);
     assertEq$(try$(_roundtrip(".className")), ".className"s);
     assertEq$(try$(_roundtrip("#idName")), "#idName"s);
+    assertEq$(try$(_roundtrip(".dark\\:bg-steel-800")), ".dark\\:bg-steel-800"s);
+    assertEq$(try$(_roundtrip(".\\32 xl\\:p-4")), ".\\32 xl\\:p-4"s);
     assertEq$(try$(_roundtrip("*")), "*"s);
 
     return Ok();

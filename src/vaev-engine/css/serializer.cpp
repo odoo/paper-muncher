@@ -13,6 +13,67 @@ using namespace Karm;
 
 namespace Vaev::Css {
 
+// MARK: Identifiers -----------------------------------------------------------
+
+static Res<> _serializeIdentifierLike(Io::TextWriter& w, Str ident, bool asName) {
+    usize len = 0;
+    for ([[maybe_unused]] auto _ : iterRunes(ident))
+        len++;
+
+    usize index = 0;
+    Rune first = 0;
+    for (auto character : iterRunes(ident)) {
+        if (index == 0)
+            first = character;
+
+        // - If the character is NULL (U+0000), then the REPLACEMENT CHARACTER (U+FFFD).
+        if (character == 0)
+            try$(w.writeRune(0xfffd));
+        // - If the character is in the range [\1-\1f] (U+0001 to U+001F) or is U+007F,
+        //   then the character escaped as code point.
+        else if ((character >= 0x1 and character <= 0x1f) or character == 0x7f)
+            try$(Io::format(w, "\\{:x} ", character));
+        // - If the character is the first character and is in the range [0-9] (U+0030 to U+0039),
+        //   then the character escaped as code point.
+        else if (not asName and index == 0 and isAsciiDigit(character))
+            try$(Io::format(w, "\\{:x} ", character));
+        // - If the character is the second character and is in the range [0-9] (U+0030 to U+0039)
+        //   and the first character is a "-" (U+002D), then the character escaped as code point.
+        else if (not asName and index == 1 and isAsciiDigit(character) and first == '-')
+            try$(Io::format(w, "\\{:x} ", character));
+        // - If the character is the first character and is a "-" (U+002D), and there is no second character,
+        //   then the escaped character.
+        else if (not asName and index == 0 and character == '-' and len == 1) {
+            try$(w.writeRune('\\'));
+            try$(w.writeRune(character));
+        }
+        // - If the character is not handled by one of the above rules and is greater than or equal to U+0080,
+        //   is "-" (U+002D) or "_" (U+005F), or is in one of the ranges [0-9] (U+0030 to U+0039),
+        //   [A-Z] (U+0041 to U+005A), or [a-z] (U+0061 to U+007A), then the character itself.
+        else if (character >= 0x80 or character == '-' or character == '_' or isAsciiAlphaNum(character))
+            try$(w.writeRune(character));
+        // - Otherwise, the escaped character.
+        else {
+            try$(w.writeRune('\\'));
+            try$(w.writeRune(character));
+        }
+
+        index++;
+    }
+    return Ok();
+}
+
+// https://drafts.csswg.org/cssom/#serialize-an-identifier
+export Res<> serializeIdentifier(Io::TextWriter& w, Str ident) {
+    return _serializeIdentifierLike(w, ident, false);
+}
+
+// NOSPEC: The name of a <hash-token> or the unit of a <dimension-token> may start with a digit, so only the rules of
+//         https://drafts.csswg.org/cssom/#serialize-an-identifier that don't depend on the position are applied.
+static Res<> _serializeName(Io::TextWriter& w, Str name) {
+    return _serializeIdentifierLike(w, name, true);
+}
+
 // MARK: Serializer ------------------------------------------------------------
 // https://www.w3.org/TR/css-syntax-3/#serialization
 
@@ -72,7 +133,22 @@ struct Serializer {
         //   followed by a newline.
         else if (token == Token::delim("\\"))
             try$(_w.writeStr("\\\n"s));
-        else
+        else if (token == Token::IDENT)
+            try$(serializeIdentifier(_w, token.data));
+        else if (token == Token::FUNCTION) {
+            try$(serializeIdentifier(_w, sub(token.data.str(), 0, token.data.len() - 1)));
+            try$(_w.writeRune('('));
+        } else if (token == Token::AT_KEYWORD) {
+            try$(_w.writeRune('@'));
+            try$(serializeIdentifier(_w, sub(token.data.str(), 1, token.data.len())));
+        } else if (token == Token::HASH) {
+            try$(_w.writeRune('#'));
+            try$(_serializeName(_w, sub(token.data.str(), 1, token.data.len())));
+        } else if (token == Token::DIMENSION) {
+            Io::SScan s{token.data};
+            try$(_w.writeStr(s.token(RE_NUMBER)));
+            try$(_serializeName(_w, s.remStr()));
+        } else
             try$(_w.writeStr(token.data.str()));
 
         _last = token;
