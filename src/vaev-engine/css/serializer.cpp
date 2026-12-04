@@ -16,10 +16,7 @@ namespace Vaev::Css {
 // MARK: Identifiers -----------------------------------------------------------
 
 static Res<> _serializeIdentifierLike(Io::TextWriter& w, Str ident, bool asName) {
-    usize len = 0;
-    for ([[maybe_unused]] auto _ : iterRunes(ident))
-        len++;
-
+    usize count = countRunes(ident);
     usize index = 0;
     Rune first = 0;
     for (auto character : iterRunes(ident)) {
@@ -43,7 +40,7 @@ static Res<> _serializeIdentifierLike(Io::TextWriter& w, Str ident, bool asName)
             try$(Io::format(w, "\\{:x} ", character));
         // - If the character is the first character and is a "-" (U+002D), and there is no second character,
         //   then the escaped character.
-        else if (not asName and index == 0 and character == '-' and len == 1) {
+        else if (not asName and index == 0 and character == '-' and count == 1) {
             try$(w.writeRune('\\'));
             try$(w.writeRune(character));
         }
