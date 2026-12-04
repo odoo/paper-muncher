@@ -128,7 +128,7 @@ testAsync$("empty-body") {
     auto expectedBodySubtree =
         FakeBox{
             // body
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -144,7 +144,7 @@ testAsync$("no span") {
             .content = FakeInlineBox{
                 // root inline with "hello, world"
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -171,7 +171,7 @@ testAsync$("no span with br") {
                     },
                 },
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -202,7 +202,7 @@ testAsync$("no span, breaking block") {
                         }
                 },
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -270,7 +270,7 @@ testAsync$("span and breaking block 1") {
                     },
                 },
             },
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -357,7 +357,7 @@ testAsync$("span and breaking block 2") {
                     },
                 },
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -404,7 +404,7 @@ testAsync$("inline-block") {
                     },
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -447,7 +447,7 @@ testAsync$("flex-blockify") {
                     }
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -529,7 +529,7 @@ testAsync$("table-fixup") {
                     }
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -562,7 +562,7 @@ testAsync$("float-blockified-without-preceding-inline-content") {
                     }
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -592,7 +592,7 @@ testAsync$("float-stays-atomic-after-text") {
                     }
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
@@ -621,7 +621,7 @@ testAsync$("float-ignored-when-absolutely-positioned") {
                     }
                 }
             }
-    };
+        };
 
     co_assertEq$(expectedBodySubtree, body);
     co_return Ok();
