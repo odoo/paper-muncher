@@ -153,7 +153,36 @@ static auto const RE_COMMA = Re::single(',');
 static auto const RE_QUOTES = Re::single('"', '\'');
 
 static auto const RE_NEWLINE = Re::either(Re::single('\n', '\r', '\f'), Re::word("\r\n"));
-static auto const RE_ASCII = Re::range(0x00, 0x7f);
+
+// https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+static bool isNonAsciiIdentCodepoint(Rune c) {
+    // A code point whose value is any of:
+    Array RANGES = {
+        Range<Rune>::startingAt(0x00B7),
+        Range<Rune>::fromStartEnd(0x00C0, 0x00D6 + 1),
+        Range<Rune>::fromStartEnd(0x00D8, 0x00F6 + 1),
+        Range<Rune>::fromStartEnd(0x00F8, 0x037D + 1),
+        Range<Rune>::fromStartEnd(0x037F, 0x1FFF + 1),
+        Range<Rune>::startingAt(0x200C),
+        Range<Rune>::startingAt(0x200D),
+        Range<Rune>::startingAt(0x203F),
+        Range<Rune>::startingAt(0x2040),
+        Range<Rune>::fromStartEnd(0x2070, 0x218F + 1),
+        Range<Rune>::fromStartEnd(0x2C00, 0x2FEF + 1),
+        Range<Rune>::fromStartEnd(0x3001, 0xD7FF + 1),
+        Range<Rune>::fromStartEnd(0xF900, 0xFDCF + 1),
+        Range<Rune>::fromStartEnd(0xFDF0, 0xFFFD + 1),
+    };
+
+    for (auto range : RANGES)
+        if (range.contains(c))
+            return true;
+
+    // greater than or equal to U+10000
+    return c >= 0x10000;
+}
+
+static auto const RE_NON_ASCII_IDENT = Re::ctype(isNonAsciiIdentCodepoint);
 static auto const RE_WHITESPACE = Re::either(Re::space(), Re::single('\t'), RE_NEWLINE);
 static auto const RE_WHITESPACE_TOKEN = Re::oneOrMore(Re::either(Re::space(), Re::single('\t'), RE_NEWLINE));
 
@@ -188,7 +217,7 @@ static auto const RE_IDENTIFIER = Re::chain(
                 Re::either(
                     Re::alpha(),
                     Re::single('_'),
-                    Re::negate(RE_ASCII)
+                    RE_NON_ASCII_IDENT
                 )
             )
         )
@@ -200,7 +229,7 @@ static auto const RE_IDENTIFIER = Re::chain(
                 Re::either(
                     Re::alnum(),
                     Re::single('_', '-'),
-                    Re::negate(RE_ASCII)
+                    RE_NON_ASCII_IDENT
                 )
             )
         )
@@ -236,7 +265,7 @@ static auto const RE_HASH = Re::chain(
             Re::either(
                 Re::alnum(),
                 Re::single('-', '_'),
-                Re::negate(RE_ASCII)
+                RE_NON_ASCII_IDENT
             )
         )
     )
@@ -275,7 +304,7 @@ export struct Lexer {
     // https://www.w3.org/TR/css-syntax-3/#ident-code-point
     static bool _isIdentCodepoint(Rune c) {
         // An ident-start code point, a digit, or U+002D HYPHEN-MINUS (-).
-        return isAsciiAlpha(c) or c >= 0x80 or c == '_' or isAsciiDigit(c) or c == '-';
+        return isAsciiAlpha(c) or isNonAsciiIdentCodepoint(c) or c == '_' or isAsciiDigit(c) or c == '-';
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-name
