@@ -98,7 +98,7 @@ export struct BlockFormattingContext {
         );
     }
 
-    static Au inlineSize(Layout::Box const& box, Constraints const& constraints, Metrics const& metrics) {
+    static Au computeInlineSize(Layout::Box const& box, Constraints const& constraints, Metrics const& metrics) {
         if (auto const& [known] = constraints.knownSize.inline_)
             return known;
 
@@ -180,6 +180,8 @@ export struct BlockFormattingContext {
             metrics.borders.blockStart + metrics.paddings.blockStart
         };
 
+        Au consumedBlockSize = 0_au;
+
         Style::BreakBetween previousBreakAfter = Keywords::AUTO;
 
         usize start = 0;
@@ -191,11 +193,12 @@ export struct BlockFormattingContext {
         if (opportunity)
             end = opportunity->inner ? opportunity->index + 1 : opportunity->index;
 
-        auto usedInlineSize = inlineSize(box, constraints, metrics);
+        auto usedInlineSize = computeInlineSize(box, constraints, metrics);
 
-        auto childCbInline = usedInlineSize -
-                             metrics.borders.sum(Axis::INLINE) -
-                             metrics.paddings.sum(Axis::INLINE);
+        // https://www.w3.org/TR/CSS22/visudet.html#containing-block-details
+        // 2. For other elements, if the element's position is 'relative' or 'static', the containing block is formed by the
+        //    content edge of the nearest ancestor box that is a block container or which establishes a formatting context.
+        auto childInlineContainingBlock = usedInlineSize - metrics.borders.sum(Axis::INLINE) - metrics.paddings.sum(Axis::INLINE);
 
         for (usize i = start; i < end; i++) {
             auto& child = box.children()[i];
@@ -203,7 +206,7 @@ export struct BlockFormattingContext {
             if (oneOf(child.style->position, Keywords::ABSOLUTE, Keywords::FIXED)) {
                 auto staticPosRect = staticPositionRectangle(
                     metrics.borders.inlineStart + metrics.paddings.inlineStart,
-                    childCbInline,
+                    childInlineContainingBlock,
                     cursor.y
                 );
 
@@ -226,11 +229,11 @@ export struct BlockFormattingContext {
 
             auto const childConstraints = Constraints{
                 .containingBlock = {
-                    Some(childCbInline),
+                    Some(childInlineContainingBlock),
                     NONE,
                 },
                 .availableSpace = {
-                    childCbInline,
+                    childInlineContainingBlock,
                     MAX_CONTENT,
                 },
                 .pendingMargin = pendingMargin,
@@ -381,12 +384,18 @@ export struct BlockFormattingContext {
             }
 
             auto childSize = LogicalSize<Au>::fromPhysical(placed.fragment->borderBox().size(), box.style->writingMode);
-            auto childSpecifiedMargins = resolveMargins(*child.style, {Some(childCbInline), NONE});
+            auto childSpecifiedMargins = resolveMargins(
+                *child.style,
+                {
+                    Some(childInlineContainingBlock),
+                    NONE,
+                }
+            );
 
             auto inlineMargins = solveInlineMargins(
                 Some(childSize.inline_),
                 // FIXME: This doesn't look correct.
-                childCbInline,
+                childInlineContainingBlock,
                 childSpecifiedMargins.inlineStart,
                 childSpecifiedMargins.inlineEnd
             );
@@ -465,11 +474,6 @@ export struct BlockFormattingContext {
             }
 
             cursor.y += childSize.block;
-
-            // FIXME: Rework and bring back in.
-            // if (inlineSizeBehavior == AutoSizeBehavior::FIT_CONTENT or not constraints.containingBlock.inline_) {
-            //     autoInlineSize = max(autoInlineSize, childOutput.size.inline_);
-            // }
         }
 
         if (opportunity and not opportunity->inner) {
