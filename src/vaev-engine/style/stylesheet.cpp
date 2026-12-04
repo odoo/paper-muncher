@@ -28,7 +28,7 @@ export struct StyleSheet {
         StyleSheet res;
         for (auto const& item : sst.content) {
             if (item == Css::Sst::RULE) {
-                res.rules.pushBack(Rule::parse(registry, item, origin, ns));
+                res.rules.pushBack(parseRule(registry, item, origin, ns));
             } else {
                 logWarn("unexpected item in stylesheet: {}", item.type);
             }
