@@ -31,29 +31,24 @@ export struct Rule;
 export struct StyleRule {
     SelectorList selectors = {};
     Vec<Declaration> declarations;
+    Vec<Rule> rules = {};
     Origin origin = Origin::AUTHOR;
+    bool isNestedDeclarations = false;
+
+    static StyleRule nestedDeclarations(Rc<SelectorList> const& parent, Vec<Declaration> declarations, Origin origin) {
+        return {
+            .selectors = *parent,
+            .declarations = std::move(declarations),
+            .origin = origin,
+            .isNestedDeclarations = true,
+        };
+    }
 
     Opt<Specificity> match(MatchSubject const& subject) const {
         return Style::match(selectors, subject);
     }
 
-    void repr(Io::Emit& e) const {
-        e("(style-rule");
-        e.indent();
-        e("\nselectors: {}", selectors);
-        if (declarations) {
-            e.newline();
-            e("declarations: [");
-            e.indentNewline();
-            for (auto const& decl : declarations) {
-                e("({} {} important={})\n", decl.property->registration->name, decl.property, decl.important);
-            }
-            e.deindent();
-            e("]\n");
-        }
-        e.deindent();
-        e(")");
-    }
+    void repr(Io::Emit& e) const;
 };
 
 // https://www.w3.org/TR/cssom-1/#the-cssimportrule-interface
@@ -202,6 +197,34 @@ export struct Rule : _Rule {
     }
 };
 
+void StyleRule::repr(Io::Emit& e) const {
+    e(isNestedDeclarations ? "(nested-declarations-rule" : "(style-rule");
+    e.indent();
+    e("\nselectors: {}", selectors);
+    if (declarations) {
+        e.newline();
+        e("declarations: [");
+        e.indentNewline();
+        for (auto const& decl : declarations) {
+            e("({} {} important={})\n", decl.property->registration->name, decl.property, decl.important);
+        }
+        e.deindent();
+        e("]\n");
+    }
+    if (rules) {
+        e.newline();
+        e("rules: [");
+        e.indentNewline();
+        for (auto const& rule : rules) {
+            e("{}\n", rule);
+        }
+        e.deindent();
+        e("]\n");
+    }
+    e.deindent();
+    e(")");
+}
+
 void LayerBlockRule::repr(Io::Emit& e) const {
     e("(layer-block-rule");
     e.indent();
@@ -263,37 +286,113 @@ struct MatchingRule {
 
 export Rule parseRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns);
 
-// https://www.w3.org/TR/cssom-1/#the-cssstylerule-interface
-static StyleRule _parseStyleRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope const& ns) {
+static Opt<Rule> _parseNestedRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Rc<SelectorList> const& parent);
+
+struct StyleAndRules {
+    Vec<Declaration> declarations;
+    Vec<Rule> rules;
+};
+
+static void _parseNestedItem(RegisteredPropertySet& registry, Css::Sst const& item, Origin origin, NamespaceScope& ns, Rc<SelectorList> const& parent, StyleAndRules& res) {
+    if (item == Css::Sst::RULE) {
+        if (auto rule = _parseNestedRule(registry, item, origin, ns, parent))
+            res.rules.pushBack(rule.take());
+        return;
+    }
+
+    auto decl = registry.parseDeclaration(item, RegisteredPropertySet::TOP_LEVEL);
+    if (not decl)
+        return;
+
+    if (not res.rules) {
+        res.declarations.pushBack(decl.take());
+        return;
+    }
+
+    if (auto nested = last(res.rules).is<StyleRule>(); nested and nested->isNestedDeclarations) {
+        nested->declarations.pushBack(decl.take());
+        return;
+    }
+
+    // https://drafts.csswg.org/css-nesting-1/#mixing
+    // Declarations coming after or between rules are implicitly
+    // wrapped in nested declarations rules, to preserve their
+    // order relative to the other rules.
+    res.rules.pushBack(StyleRule::nestedDeclarations(parent, {decl.take()}, origin));
+}
+
+static StyleAndRules _parseStyleAndRules(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent, Str context) {
+    StyleAndRules res;
+    for (auto const& item : sst.content) {
+        if (item != Css::Sst::RULE and item != Css::Sst::DECL) {
+            logWarnIf(debugRule, "unexpected item in {} rule: {}", context, item.type);
+        } else if (auto const& [parent] = nestingParent) {
+            _parseNestedItem(registry, item, origin, ns, parent, res);
+        } else if (item == Css::Sst::RULE) {
+            res.rules.pushBack(parseRule(registry, item, origin, ns));
+        } else {
+            logWarnIf(debugRule, "unexpected declaration in {} rule", context);
+        }
+    }
+    return res;
+}
+
+// https://drafts.csswg.org/css-nesting-1/#nested-group-rules
+static Vec<Rule> _parseGroupRuleContents(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent, Str context) {
+    auto [declarations, rules] = _parseStyleAndRules(registry, sst, origin, ns, nestingParent, context);
+    if (auto const& [parent] = nestingParent)
+        if (declarations)
+            rules.pushFront(StyleRule::nestedDeclarations(parent, std::move(declarations), origin));
+    return std::move(rules);
+}
+
+static StyleRule _parseStyleRuleBlock(RegisteredPropertySet& registry, Css::Sst const& sst, SelectorList selectors, Origin origin, NamespaceScope& ns) {
+    StyleRule res;
+    res.selectors = std::move(selectors);
+    res.origin = origin;
+
+    auto [declarations, rules] = _parseStyleAndRules(registry, sst, origin, ns, Some(makeRc<SelectorList>(res.selectors)), "style"s);
+    res.declarations = std::move(declarations);
+    res.rules = std::move(rules);
+    return res;
+}
+
+static StyleRule _parseStyleRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns) {
     if (sst != Css::Sst::RULE)
         panic("expected rule");
 
     if (sst.prefix != Css::Sst::LIST)
         panic("expected list");
 
-    StyleRule res;
-
     // Parse the selector.
     auto& prefix = sst.prefix.expect();
     Cursor<Css::Sst> prefixContent = prefix->content;
+    SelectorList selectors;
     if (auto s = parseSelector(prefixContent, ns)) {
-        res.selectors = s.take();
+        selectors = s.take();
     } else {
         logWarnIf(debugRule, "failed to parse selector: {}: {}", prefix->content, s);
     }
 
-    // Parse the properties.
-    for (auto const& item : sst.content) {
-        if (item == Css::Sst::DECL) {
-            if (auto decl = registry.parseDeclaration(item, RegisteredPropertySet::TOP_LEVEL))
-                res.declarations.pushBack(decl.take());
-        } else {
-            logWarnIf(debugRule, "unexpected item in style rule: {}", item);
-        }
+    return _parseStyleRuleBlock(registry, sst, std::move(selectors), origin, ns);
+}
+
+// https://drafts.csswg.org/css-nesting-1/#syntax
+static Opt<StyleRule> _parseNestedStyleRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Rc<SelectorList> const& parent) {
+    if (sst.prefix != Css::Sst::LIST)
+        panic("expected list");
+
+    auto& prefix = sst.prefix.expect();
+    Cursor<Css::Sst> prefixContent = prefix->content;
+    auto selectors = parseNestedSelector(prefixContent, parent, ns);
+
+    // An invalid nested style rule is ignored, along with its contents, but does not invalidate its parent rule.
+    if (not selectors) {
+        logWarnIf(debugRule, "failed to parse nested selector: {}: {}", prefix->content, selectors);
+        return NONE;
     }
 
-    res.origin = origin;
-    return res;
+    return Some(_parseStyleRuleBlock(registry, sst, selectors.take(), origin, ns));
 }
 
 // https://www.w3.org/TR/cssom-1/#the-cssimportrule-interface
@@ -302,7 +401,7 @@ static ImportRule _parseImportRule(Css::Sst const&) {
 }
 
 // https://www.w3.org/TR/css-conditional-3/#the-cssmediarule-interface
-static MediaRule _parseMediaRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns) {
+static MediaRule _parseMediaRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent = NONE) {
     if (sst != Css::Sst::RULE)
         panic("expected rule");
 
@@ -317,19 +416,13 @@ static MediaRule _parseMediaRule(RegisteredPropertySet& registry, Css::Sst const
     res.media = parseMediaQuery(prefixContent);
 
     // Parse the rules.
-    for (auto const& item : sst.content) {
-        if (item == Css::Sst::RULE) {
-            res.rules.pushBack(parseRule(registry, item, origin, ns));
-        } else {
-            logWarnIf(debugRule, "unexpected item in media rule: {}", item.type);
-        }
-    }
+    res.rules = _parseGroupRuleContents(registry, sst, origin, ns, nestingParent, "media"s);
 
     return res;
 }
 
 // https://www.w3.org/TR/css-conditional-3/#the-csssupportsrule-interface
-static SupportsRule _parseSupportsRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns) {
+static SupportsRule _parseSupportsRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent = NONE) {
     if (sst != Css::Sst::RULE)
         panic("expected rule");
 
@@ -342,14 +435,7 @@ static SupportsRule _parseSupportsRule(RegisteredPropertySet& registry, Css::Sst
     Cursor<Css::Sst> prefixContent = prefix->content;
 
     res._matched = parseSupportsCondition(registry, prefixContent);
-
-    for (auto const& item : sst.content) {
-        if (item == Css::Sst::RULE) {
-            res.rules.pushBack(parseRule(registry, item, origin, ns));
-        } else {
-            logWarnIf(debugRule, "unexpected item in supports rule: {}", item.type);
-        }
-    }
+    res.rules = _parseGroupRuleContents(registry, sst, origin, ns, nestingParent, "supports"s);
 
     return res;
 }
@@ -381,7 +467,7 @@ static Res<LayerName> _parseLayerName(Cursor<Css::Sst>& c) {
 }
 
 // https://drafts.csswg.org/css-cascade-5/#layer-block
-static Res<LayerBlockRule> _parseLayerBlockRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns) {
+static Res<LayerBlockRule> _parseLayerBlockRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent) {
     if (sst.prefix != Css::Sst::LIST)
         panic("expected list");
 
@@ -397,13 +483,7 @@ static Res<LayerBlockRule> _parseLayerBlockRule(RegisteredPropertySet& registry,
             return Error::invalidData("unexpected tokens after layer name");
     }
 
-    for (auto const& item : sst.content) {
-        if (item == Css::Sst::RULE) {
-            res.rules.pushBack(parseRule(registry, item, origin, ns));
-        } else {
-            logWarnIf(debugRule, "unexpected item in layer rule: {}", item.type);
-        }
-    }
+    res.rules = _parseGroupRuleContents(registry, sst, origin, ns, nestingParent, "layer"s);
 
     return Ok(std::move(res));
 }
@@ -429,9 +509,9 @@ static Res<LayerStatementRule> _parseLayerStatementRule(Css::Sst const& sst) {
     }
 }
 
-static Rule _parseLayerRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns) {
+static Rule _parseLayerRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Opt<Rc<SelectorList>> const& nestingParent = NONE) {
     if (sst.flags.has(Css::Sst::WITH_BLOCK)) {
-        if (auto rule = _parseLayerBlockRule(registry, sst, origin, ns))
+        if (auto rule = _parseLayerBlockRule(registry, sst, origin, ns, nestingParent))
             return rule.take();
     } else {
         if (auto rule = _parseLayerStatementRule(sst))
@@ -552,6 +632,26 @@ export Rule parseRule(RegisteredPropertySet& registry, Css::Sst const& sst, Orig
         return _parseLayerRule(registry, sst, origin, ns);
     } else
         return _parseStyleRule(registry, sst, origin, ns);
+}
+
+// https://drafts.csswg.org/css-nesting-1/#nested-group-rules
+static Opt<Rule> _parseNestedRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin, NamespaceScope& ns, Rc<SelectorList> const& parent) {
+    if (sst != Css::Sst::RULE)
+        panic("expected rule");
+
+    auto tok = sst.token;
+    if (tok.data == "@media")
+        return Some(Rule{_parseMediaRule(registry, sst, origin, ns, Some(parent))});
+    else if (tok.data == "@supports")
+        return Some(Rule{_parseSupportsRule(registry, sst, origin, ns, Some(parent))});
+    else if (tok.data == "@layer")
+        return Some(_parseLayerRule(registry, sst, origin, ns, Some(parent)));
+    else if (tok == Css::Token::AT_KEYWORD) {
+        logWarnIf(debugRule, "unexpected nested at-rule: {}", tok.data);
+        return NONE;
+    } else if (auto rule = _parseNestedStyleRule(registry, sst, origin, ns, parent))
+        return Some(Rule{rule.take()});
+    return NONE;
 }
 
 } // namespace Vaev::Style

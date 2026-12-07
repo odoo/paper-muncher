@@ -354,10 +354,12 @@ static bool _match(TypedChildIndexPseudoClass const& selector, MatchSubject cons
 }
 
 // https://www.w3.org/TR/css-nesting-1/#nest-selector
-static bool _match(NestingSelector const&, MatchSubject const& subject) {
+static bool _match(NestingSelector const& selector, MatchSubject const& subject) {
     // When used in the selector of a nested style rule, the nesting selector represents the elements matched by the
     // parent rule. When used in any other context, it represents the same elements as :scope in that context (unless
     // otherwise defined).
+    if (auto const& [parent] = selector.parent)
+        return _matchAny(*parent, subject);
     return subject.element->isDocumentElement();
 }
 

@@ -621,6 +621,9 @@ export struct Computer {
         rule->visit(
             [&](StyleRule const& r) {
                 _ruleIndex.add(r, layer);
+
+                for (auto const& subRule : r.rules)
+                    _addRuleToLookup(&subRule, layer);
             },
             [&](MediaRule const& r) {
                 if (r.match(_media))
