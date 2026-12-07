@@ -144,6 +144,17 @@ void sortCalculationChildren(MutSlice<Calc> children) {
     });
 }
 
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+export template <typename T>
+concept ColorContext = requires(T const& ctx, Css::ColorChannelNode::Name name) {
+    { ctx.channel(name) } -> Meta::Convertible<f64>;
+};
+
+// NOTE: A color context can't resolve relative lengths.
+export UnitValue simplify(UnitValue const& value, ColorContext auto const&) {
+    return simplify(value);
+}
+
 // https://drafts.csswg.org/css-values-4/#simplify-a-calculation-tree
 export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mainType, Opt<f64> canonicalPercentBasis = NONE) {
     auto simplifyChild = [&](Calc const& child) -> Calc {
@@ -195,8 +206,15 @@ export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mai
 
             // 2. If root is a dimension that is not expressed in its canonical unit,
             //    and there is enough information available to convert it to the canonical unit, do so, and return the value.
-            // TODO: 3 & 4
             return simplify(numeric, ctx);
+        },
+        [&](Css::ColorChannelNode const& channel) -> Calc {
+            // 3. If root is a <calc-keyword> that can be resolved, return what it resolves to, simplified.
+            if constexpr (ColorContext<decltype(ctx)>)
+                return UnitValue{ctx.channel(channel.name), UnitValue::Unit::NONE};
+            // 4. Otherwise, return root.
+            else
+                return channel;
         },
         // 4. If root is an operator node that’s not one of the calc-operator nodes, and all of its calculation children
         //    are numeric values with enough information to compute the operation root represents, return the result of

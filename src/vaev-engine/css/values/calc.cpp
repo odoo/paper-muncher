@@ -291,6 +291,7 @@ export struct InvertNode;
 export struct SumNode;
 export struct ProductNode;
 export struct FnNode;
+export struct ColorChannelNode;
 
 export using Calc = Union<
     UnitValue,
@@ -298,7 +299,8 @@ export using Calc = Union<
     InvertNode,
     SumNode,
     ProductNode,
-    FnNode>;
+    FnNode,
+    ColorChannelNode>;
 
 struct NegateNode {
     Box<Calc> child;
@@ -329,6 +331,31 @@ struct ProductNode {
 
     void repr(Io::Emit& e) const {
         e("(PRODUCT {})", children);
+    }
+};
+
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+struct ColorChannelNode {
+    enum struct Name {
+        R,
+        G,
+        B,
+        H,
+        S,
+        L,
+        C,
+        X,
+        Y,
+        Z,
+        ALPHA,
+
+        _LEN,
+    };
+
+    Name name;
+
+    void repr(Io::Emit& e) const {
+        e("(CHANNEL {})", name);
     }
 };
 
@@ -536,6 +563,30 @@ struct FnNode {
     }
 };
 
+bool containsColorChannel(Calc const& calc) {
+    return calc.visit(
+        [](UnitValue const&) {
+            return false;
+        },
+        [](ColorChannelNode const&) {
+            return true;
+        },
+        [](NegateNode const& negate) {
+            return containsColorChannel(*negate.child);
+        },
+        [](InvertNode const& invert) {
+            return containsColorChannel(*invert.child);
+        },
+        [](auto const& node) {
+            for (auto const& child : node.children) {
+                if (containsColorChannel(child))
+                    return true;
+            }
+            return false;
+        }
+    );
+}
+
 // https://drafts.csswg.org/css-values-4/#calc-type-checking
 Opt<NumericType> determineType(Calc const& calc, Opt<NumericBaseType> mainType) {
     auto addTypes = [&](Slice<Calc> calculations) -> Opt<NumericType> {
@@ -718,6 +769,11 @@ Opt<NumericType> determineType(Calc const& calc, Opt<NumericBaseType> mainType) 
             case FnNode::Name::_LEN:
                 unreachable();
             }
+        },
+
+        // https://drafts.csswg.org/css-color-5/#relative-syntax
+        [&](ColorChannelNode const&) -> Opt<NumericType> {
+            return Some(NumericType{});
         }
     );
 }
@@ -728,7 +784,8 @@ Opt<NumericType> determineType(Calc const& calc, Opt<NumericBaseType> mainType) 
 Res<Calc> parseCalcSum(Cursor<Sst>& c);
 Res<Calc> parseCalcProduct(Cursor<Sst>& c);
 Res<Calc> parseCalcValue(Cursor<Sst>& c);
-Res<UnitValue> parseCalcKeyword(Cursor<Sst>& c);
+Res<ColorChannelNode> parseColorChannel(Cursor<Sst>& c);
+Res<Calc> parseCalcKeyword(Cursor<Sst>& c);
 
 struct ParamParser {
     Cursor<Sst> _c;
@@ -1097,7 +1154,12 @@ Res<Calc> parseCalcValue(Cursor<Sst>& c) {
 }
 
 // <calc-keyword> = e | pi | infinity | -infinity | NaN
-Res<UnitValue> parseCalcKeyword(Cursor<Sst>& c) {
+Res<Calc> parseCalcKeyword(Cursor<Sst>& c) {
+    // In some contexts, additional <calc-keyword> values can be defined to be valid. (For example, in relative color
+    // syntax, appropriate channel keywords are allowed.)
+    if (auto channel = parseColorChannel(c))
+        return Ok(channel.take());
+
     f64 value = 0.0;
     if (c.skip(Token::ident("e"))) {
         value = Math::E;
@@ -1115,6 +1177,19 @@ Res<UnitValue> parseCalcKeyword(Cursor<Sst>& c) {
     }
 
     return Ok(UnitValue{value, UnitValue::Unit::NONE});
+}
+
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+Res<ColorChannelNode> parseColorChannel(Cursor<Sst>& c) {
+    if (c.ended() or not(c.peek() == Token::IDENT))
+        return Error::invalidData("expected component keyword");
+
+    auto name = valueOfCi<ColorChannelNode::Name>(c->token.data.str());
+    if (not name)
+        return Error::invalidData("expected component keyword");
+
+    c.next();
+    return Ok(ColorChannelNode{*name});
 }
 
 // MARK: Serialization ---------------------------------------------------------
@@ -1208,6 +1283,11 @@ Res<> serializeCalculationTree(Io::TextWriter& w, Calc const& root, bool stripPa
         [&](UnitValue const& numeric) -> Res<> {
             // serialize root per the normal rules for it and return the result.
             return serializeValue(w, numeric);
+        },
+        // https://drafts.csswg.org/css-color-5/#serial-relative-color
+        // [...] identifiers serializing as identifiers [...]
+        [&](ColorChannelNode const& channel) -> Res<> {
+            return serializeValue(w, channel.name);
         },
         // 4. If root is a Negate node:
         [&](NegateNode const& negate) -> Res<> {

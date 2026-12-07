@@ -262,6 +262,58 @@ struct ValueComputer<Css::LengthPercentage> {
     }
 };
 
+// MARK: Channel values --------------------------------------------------------
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+
+export template <>
+struct ValueComputer<Css::ChannelNumber> {
+    static f64 compute(Css::ChannelNumber const& value, ColorContext auto const& ctx) {
+        auto simplified = simplify(value.calcTree(), ctx, NONE);
+
+        if (auto n = simplified.template is<UnitValue>(); n and n->unit() == UnitValue::Unit::NONE) {
+            return n->value();
+        } else {
+            panic("calc didn't simplify to a single value of expected unit");
+        }
+    }
+};
+
+export template <>
+struct ValueComputer<Css::ChannelPercentage> {
+    static f64 compute(Css::ChannelPercentage const& value, ColorContext auto const& ctx, f64 percentBasis) {
+        auto simplified = simplify(
+            value.calcTree(),
+            ctx,
+            NONE,
+            Some(percentBasis)
+        );
+
+        if (auto n = simplified.template is<UnitValue>(); n and n->unit() == UnitValue::Unit::NONE) {
+            return n->value();
+        } else {
+            panic("calc didn't simplify to a single value of expected unit");
+        }
+    }
+};
+
+export template <>
+struct ValueComputer<Css::ChannelAngle> {
+    static Deg compute(Css::ChannelAngle const& value, ColorContext auto const& ctx) {
+        auto simplified = simplify(
+            value.calcTree(),
+            ctx,
+            Some(NumericBaseType::ANGLE),
+            NONE
+        );
+
+        if (auto n = simplified.template is<UnitValue>(); n and n->unit() == UnitValue::Unit::DEG) {
+            return Deg{n->value()};
+        } else {
+            panic("calc didn't simplify to a single value of expected unit");
+        }
+    }
+};
+
 } // namespace Vaev::Style
 
 namespace Vaev::Literals {
