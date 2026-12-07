@@ -128,7 +128,9 @@ Specificity specificity(TypedChildIndexPseudoClass const&) {
 // https://www.w3.org/TR/css-nesting-1/#nest-selector
 // The specificity of the nesting selector is equal to the largest specificity among the complex selectors in the
 // parent style rule’s selector list (identical to the behavior of :is()), or zero if no such selector list exists.
-Specificity specificity(NestingSelector const&) {
+Specificity specificity(NestingSelector const& s) {
+    if (auto const& [parent] = s.parent)
+        return _maxSpecificity(*parent);
     return Specificity::ZERO;
 }
 
