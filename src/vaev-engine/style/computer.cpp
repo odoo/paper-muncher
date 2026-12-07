@@ -32,6 +32,14 @@ RelativeLengthContextData _initialFontMetrics(RegisteredPropertySet const& regis
 }
 
 export struct Computer {
+    enum struct _FeatureSet {
+        MPC = 1 << 0,
+        ANCESTOR_FILTER = 1 << 1,
+    };
+    using FeatureSet = Flags<_FeatureSet>;
+    using enum _FeatureSet;
+
+    FeatureSet features = {};
     Gc::Heap& _heap;
     DisplayArea _area;
     ViewerPrefs _prefs;
@@ -368,9 +376,14 @@ export struct Computer {
 
     // https://drafts.csswg.org/css-cascade/#cascade-origin
     Rc<ComputedValues const> computeValues(ComputedValues const& parent, MatchSubject& subject) {
-        auto matchingRules = _ruleIndex.match(subject, _ancestorFilter);
+        auto matchingRules = [&] {
+            if (features.has(ANCESTOR_FILTER))
+                return _ruleIndex.match(subject, Some(_ancestorFilter));
+            else
+                return _ruleIndex.match(subject, NONE);
+        }();
 
-        bool cacheEligible = _mpc.eligible(subject);
+        bool cacheEligible = features.has(MPC) and _mpc.eligible(subject);
 
         CascadedValues cascadedValues;
 
@@ -510,14 +523,18 @@ export struct Computer {
             auto beforeSubject = subject.withPseudoElement(Dom::PseudoElement::BEFORE);
             generatePseudoElement(*computedValues, beforeSubject);
 
-            _ancestorFilter.push(subject);
+            if (features.has(ANCESTOR_FILTER))
+                _ancestorFilter.push(subject);
+
             for (auto child = subject.element->firstChild(); child; child = child->nextSibling()) {
                 if (auto childEl = child->as<Dom::Element>()) {
                     auto elementSubject = subject.withElement(*childEl);
                     styleElement(*computedValues, elementSubject);
                 }
             }
-            _ancestorFilter.pop();
+
+            if (features.has(ANCESTOR_FILTER))
+                _ancestorFilter.pop();
         }
     }
 
