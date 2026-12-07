@@ -237,7 +237,7 @@ static auto const RE_IDENTIFIER = Re::chain(
 );
 
 static auto const RE_DIGIT = Re::oneOrMore(Re::digit());
-static auto const RE_OPERATOR = Re::either(Re::single('-', '+'), Re::nothing());
+static auto const RE_OPERATOR = Re::zeroOrOne(Re::single('-', '+'));
 static auto const RE_AT_KEYWORD = Re::chain('@'_re, RE_IDENTIFIER);
 
 // non printable token https://www.w3.org/TR/css-syntax-3/#non-printable-code-point
