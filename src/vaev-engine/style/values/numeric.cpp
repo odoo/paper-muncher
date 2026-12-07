@@ -13,19 +13,30 @@ using namespace Karm;
 
 namespace Vaev::Style {
 
+// MARK: Typed Values ---------------------------------------------------------
+
+template <UnitValue::Unit UNIT>
+struct _UnitTag {};
+
+template <typename T>
+inline constexpr UnitValue::Unit _unitOf = UnitValue::Unit::NONE;
+
+template <UnitValue::Unit UNIT>
+inline constexpr UnitValue::Unit _unitOf<Distinct<f64, _UnitTag<UNIT>>> = UNIT;
+
+export template <typename T>
+T simplifyTo(Calc const& calc, auto const& ctx, Opt<f64> percentBasis = NONE) {
+    constexpr auto UNIT = _unitOf<T>;
+    return T{simplify(calc, ctx, UnitValue::baseTypeOf(UNIT), percentBasis).template expect<UnitValue>().to(UNIT)};
+}
+
 // MARK: Number ---------------------------------------------------------------
 // https://drafts.csswg.org/css-values/#numbers
 
 export template <>
 struct ValueComputer<Css::Number> {
     static f64 compute(Css::Number const& value) {
-        auto simplified = simplify(value.calcTree(), NONE, NONE);
-
-        if (auto n = simplified.is<UnitValue>(); n and n->unit() == UnitValue::Unit::NONE) {
-            return n->value();
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<f64>(value.calcTree(), NONE);
     }
 
     static Css::Number specify(f64 value) {
@@ -36,38 +47,16 @@ struct ValueComputer<Css::Number> {
 // MARK: Percentage ------------------------------------------------------------
 // https://drafts.csswg.org/css-values/#percentages
 
-export using Percent = Distinct<f64, struct _PercentTag>;
+export using Percent = Distinct<f64, _UnitTag<UnitValue::Unit::PERCENT>>;
 
 export template <>
 struct ValueComputer<Css::Percentage> {
     static Percent compute(Css::Percentage const& value) {
-        auto simplified = simplify(
-            value.calcTree(),
-            NONE,
-            Some(NumericBaseType::PERCENT),
-            NONE
-        );
-
-        if (auto n = simplified.is<UnitValue>(); n and n->unit() == UnitValue::Unit::PERCENT) {
-            return Percent{n->value()};
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<Percent>(value.calcTree(), NONE);
     }
 
     static f64 compute(Css::Percentage const& value, f64 percentBasis) {
-        auto simplified = simplify(
-            value.calcTree(),
-            NONE,
-            NONE,
-            Some(percentBasis)
-        );
-
-        if (auto n = simplified.is<UnitValue>(); n and n->unit() == UnitValue::Unit::NONE) {
-            return n->value();
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<f64>(value.calcTree(), NONE, Some(percentBasis));
     }
 
     static Css::Percentage specify(Percent const& value) {
@@ -79,7 +68,7 @@ struct ValueComputer<Css::Percentage> {
 // https://drafts.csswg.org/css-values/#lengths
 
 // FIXME: Make Pixel and Percentage backed by f32.
-export using Px = Distinct<f64, struct _PixelTag>;
+export using Px = Distinct<f64, _UnitTag<UnitValue::Unit::PX>>;
 
 export template <>
 struct ValueComputer<Css::LegacyLength> {
@@ -91,18 +80,7 @@ struct ValueComputer<Css::LegacyLength> {
 export template <>
 struct ValueComputer<Css::Length> {
     static Px compute(Css::Length const& value, LengthContext auto const& ctx) {
-        auto simplified = simplify(
-            value.calcTree(),
-            ctx,
-            Some(NumericBaseType::LENGTH),
-            NONE
-        );
-
-        if (auto n = simplified.template is<UnitValue>(); n and n->unit() == UnitValue::Unit::PX) {
-            return Px{n->value()};
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<Px>(value.calcTree(), ctx);
     }
 
     static Opt<Px> compute(Css::Length const& value) {
@@ -127,23 +105,12 @@ struct ValueComputer<Css::Length> {
 // MARK: Angle ----------------------------------------------------------------
 // https://drafts.csswg.org/css-values/#angles
 
-export using Deg = Distinct<f64, struct _DegTag>;
+export using Deg = Distinct<f64, _UnitTag<UnitValue::Unit::DEG>>;
 
 export template <>
 struct ValueComputer<Css::Angle> {
     static Deg compute(Css::Angle const& value) {
-        auto simplified = simplify(
-            value.calcTree(),
-            NONE,
-            Some(NumericBaseType::ANGLE),
-            NONE
-        );
-
-        if (auto n = simplified.is<UnitValue>(); n and n->unit() == UnitValue::Unit::DEG) {
-            return Deg{n->value()};
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<Deg>(value.calcTree(), NONE);
     }
 
     static Css::Angle specify(Deg const& angle) {
@@ -154,23 +121,12 @@ struct ValueComputer<Css::Angle> {
 // MARK: Resolution -----------------------------------------------------------
 // https://drafts.csswg.org/css-values/#resolution
 
-export using Dppx = Distinct<f64, struct _DppxTag>;
+export using Dppx = Distinct<f64, _UnitTag<UnitValue::Unit::DPPX>>;
 
 export template <>
 struct ValueComputer<Css::Resolution> {
     static Dppx compute(Css::Resolution const& value) {
-        auto simplified = simplify(
-            value.calcTree(),
-            NONE,
-            Some(NumericBaseType::RESOLUTION),
-            NONE
-        );
-
-        if (auto n = simplified.is<UnitValue>(); n and n->unit() == UnitValue::Unit::DPPX) {
-            return Dppx{n->value()};
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<Dppx>(value.calcTree(), NONE);
     }
 };
 
@@ -222,18 +178,7 @@ struct ValueComputer<Css::LengthPercentage> {
     }
 
     static Px compute(Css::LengthPercentage const& value, LengthContext auto const& ctx, f64 percentBasis) {
-        auto simplified = simplify(
-            value.calcTree(),
-            ctx,
-            Some(NumericBaseType::LENGTH),
-            Some(percentBasis)
-        );
-
-        if (auto n = simplified.template is<UnitValue>(); n and n->unit() == UnitValue::Unit::PX) {
-            return Px{n->value()};
-        } else {
-            panic("calc didn't simplify to a single value of expected unit");
-        }
+        return simplifyTo<Px>(value.calcTree(), ctx, Some(percentBasis));
     }
 
     static Css::LengthPercentage specify(PxPercent const& value) {
@@ -292,30 +237,9 @@ export constexpr Style::Dppx operator""_dppx(long double val) {
 
 } // namespace Vaev::Literals
 
-export template <>
-struct Karm::Io::Formatter<Vaev::Style::Px> {
-    Res<> format(Io::TextWriter& writer, Vaev::Style::Px value) {
-        return Io::format(writer, "{}px", value.value());
-    }
-};
-
-export template <>
-struct Karm::Io::Formatter<Vaev::Style::Percent> {
-    Res<> format(Io::TextWriter& writer, Vaev::Style::Percent value) {
-        return Io::format(writer, "{}%", value.value());
-    }
-};
-
-export template <>
-struct Karm::Io::Formatter<Vaev::Style::Deg> {
-    Res<> format(Io::TextWriter& writer, Vaev::Style::Deg value) {
-        return Io::format(writer, "{}deg", value.value());
-    }
-};
-
-export template <>
-struct Karm::Io::Formatter<Vaev::Style::Dppx> {
-    Res<> format(Io::TextWriter& writer, Vaev::Style::Dppx value) {
-        return Io::format(writer, "{}dppx", value.value());
+export template <Vaev::Css::UnitValue::Unit UNIT>
+struct Karm::Io::Formatter<Karm::Distinct<f64, Vaev::Style::_UnitTag<UNIT>>> {
+    Res<> format(Io::TextWriter& writer, Karm::Distinct<f64, Vaev::Style::_UnitTag<UNIT>> value) {
+        return Io::format(writer, "{}{}", value.value(), Vaev::Css::UnitValue::nameOf(UNIT));
     }
 };
