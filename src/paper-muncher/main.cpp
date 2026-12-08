@@ -20,7 +20,7 @@ struct Cli::ValueParser<Vaev::Keyword<K>> {
         return w.writeStr(Str{K});
     }
 
-    static Res<Vaev::Keyword<K>> parse(Cursor<Token>& c) {
+    static Res<Vaev::Keyword<K>> parse(Karm::Cursor<Token>& c) {
         using namespace Vaev;
 
         if (c.ended() or c->kind != Token::OPERAND)
@@ -39,7 +39,7 @@ struct Cli::ValueParser<Vaev::Style::Dppx> {
         return w.writeStr("<resolution>"s);
     }
 
-    static Res<Vaev::Style::Dppx> parse(Cursor<Token>& c) {
+    static Res<Vaev::Style::Dppx> parse(Karm::Cursor<Token>& c) {
         using namespace Vaev;
 
         if (c.ended() or c->kind != Token::OPERAND)
@@ -48,7 +48,7 @@ struct Cli::ValueParser<Vaev::Style::Dppx> {
         auto specified = try$(Css::parseValue<Css::Resolution>(c->value));
         c.next();
 
-        return Ok(Style::computeValue(specified));
+        return Ok(Vaev::Style::computeValue(specified));
     }
 };
 
@@ -58,7 +58,7 @@ struct Cli::ValueParser<Vaev::Style::Px> {
         return w.writeStr("<length>"s);
     }
 
-    static Res<Vaev::Style::Px> parse(Cursor<Token>& c) {
+    static Res<Vaev::Style::Px> parse(Karm::Cursor<Token>& c) {
         using namespace Vaev;
 
         if (c.ended() or c->kind != Token::OPERAND)
@@ -67,7 +67,7 @@ struct Cli::ValueParser<Vaev::Style::Px> {
         auto specified = try$(Css::parseValue<Css::Length>(c->value));
         c.next();
 
-        return Style::computeValue(specified).okOr(Error::invalidData("unsupported relative unit"));
+        return Vaev::Style::computeValue(specified).okOr(Error::invalidData("unsupported relative unit"));
     }
 };
 
@@ -77,7 +77,7 @@ struct Cli::ValueParser<Math::Insets<Vaev::Style::Px>> {
         return w.writeStr("<length>{1,4}"s);
     }
 
-    static Res<Math::Insets<Vaev::Style::Px>> parse(Cursor<Token>& c) {
+    static Res<Math::Insets<Vaev::Style::Px>> parse(Karm::Cursor<Token>& c) {
         using namespace Vaev;
 
         if (c.ended() or c->kind != Token::OPERAND)
@@ -87,7 +87,7 @@ struct Cli::ValueParser<Math::Insets<Vaev::Style::Px>> {
         c.next();
 
         auto const compute = [](Css::Length const& length) {
-            return Style::computeValue(length).okOr(Error::invalidData("unsupported relative unit"));
+            return Vaev::Style::computeValue(length).okOr(Error::invalidData("unsupported relative unit"));
         };
 
         return Ok(Math::Insets{
@@ -105,7 +105,7 @@ struct Cli::ValueParser<Vaev::Style::Color> {
         return w.writeStr("<color>"s);
     }
 
-    static Res<Vaev::Style::Color> parse(Cursor<Token>& c) {
+    static Res<Vaev::Style::Color> parse(Karm::Cursor<Token>& c) {
         using namespace Vaev;
 
         if (c.ended() or c->kind != Token::OPERAND)
@@ -114,7 +114,7 @@ struct Cli::ValueParser<Vaev::Style::Color> {
         auto specified = try$(Css::parseValue<Css::Color>(c->value));
         c.next();
 
-        return Ok(Style::computeValue(specified, Gfx::ALPHA));
+        return Ok(Vaev::Style::computeValue(specified, Gfx::ALPHA));
     }
 };
 
@@ -124,7 +124,7 @@ struct Cli::ValueParser<Print::PaperStock> {
         return w.writeStr("<paper-stock>"s);
     }
 
-    static Res<Print::PaperStock> parse(Cursor<Token>& c) {
+    static Res<Print::PaperStock> parse(Karm::Cursor<Token>& c) {
         if (c.ended() or c->kind != Token::OPERAND)
             return Error::invalidData("expected paper stock");
 
@@ -146,7 +146,7 @@ struct Cli::ValueParser<InputArg> {
         return w.writeStr("input [--header <document>] [--footer <document>]"s);
     }
 
-    static Res<InputArg> parse(Cursor<Token>& c) {
+    static Res<InputArg> parse(Karm::Cursor<Token>& c) {
         if (c.ended() or c->kind != Token::OPERAND)
             return Error::invalidInput("expected input");
 
