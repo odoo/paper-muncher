@@ -130,47 +130,45 @@ export struct NamespaceRule {
     }
 };
 
+// https://drafts.csswg.org/css-page-3/#margin-at-rules
+#define FOREACH_PAGE_AREA(ITER)                            \
+    ITER(FOOTNOTE, "-vaev-footnote")                       \
+    ITER(TOP, "-vaev-top")                                 \
+    ITER(TOP_LEFT_CORNER, "-vaev-top-left-corner")         \
+    ITER(TOP_LEFT, "-vaev-top-left")                       \
+    ITER(TOP_CENTER, "-vaev-top-center")                   \
+    ITER(TOP_RIGHT, "-vaev-top-right")                     \
+    ITER(TOP_RIGHT_CORNER, "-vaev-top-right-corner")       \
+    ITER(RIGHT, "-vaev-right")                             \
+    ITER(RIGHT_TOP, "-vaev-right-top")                     \
+    ITER(RIGHT_MIDDLE, "-vaev-right-middle")               \
+    ITER(RIGHT_BOTTOM, "-vaev-right-bottom")               \
+    ITER(BOTTOM, "-vaev-bottom")                           \
+    ITER(BOTTOM_RIGHT_CORNER, "-vaev-bottom-right-corner") \
+    ITER(BOTTOM_RIGHT, "-vaev-bottom-right")               \
+    ITER(BOTTOM_CENTER, "-vaev-bottom-center")             \
+    ITER(BOTTOM_LEFT, "-vaev-bottom-left")                 \
+    ITER(BOTTOM_LEFT_CORNER, "-vaev-bottom-left-corner")   \
+    ITER(LEFT, "-vaev-left")                               \
+    ITER(LEFT_BOTTOM, "-vaev-left-bottom")                 \
+    ITER(LEFT_MIDDLE, "-vaev-left-middle")                 \
+    ITER(LEFT_TOP, "-vaev-left-top")
+
+export enum struct PageArea {
+#define ITER(ID, ...) ID,
+    FOREACH_PAGE_AREA(ITER)
+#undef ITER
+        _LEN,
+};
+
+// https://drafts.csswg.org/css-page-3/#syntax-page-selector
 export struct PageRule {
-    Vec<PageSelector> selectors;
-    Vec<Declaration> declarations;
-    Vec<PageAreaRule> areas;
-
-    bool match(Page const& page) const {
-        if (selectors.len() == 0)
-            return true;
-
-        for (auto& s : selectors) {
-            if (s.match(page))
-                return true;
-        }
-
-        return false;
-    }
-
-    void apply(RegisteredPropertySet& registry, PageComputedValues& c) const {
-        ComputationContext cx;
-        for (auto const& [prop, _] : declarations) {
-            if (prop->isBogusProperty())
-                continue;
-
-            if (prop->isExpandableProperty()) {
-                for (auto& longhand : prop->expand(registry, *c.style, *c.style)) {
-                    longhand->apply(*c.style, *c.style, cx);
-                }
-                continue;
-            }
-
-            prop->apply(*c.style, *c.style, cx);
-        }
-
-        for (auto const& area : areas) {
-            auto areaPseudoElement = c.area(area.area);
-            area.apply(registry, *c.style, *areaPseudoElement->_computedValues.expect("unstyled page area"));
-        }
-    }
+    StyleRule page;
+    Array<Opt<StyleRule>, 16> margins;
 
     void repr(Io::Emit& e) const {
-        e("(page-rule\nselectors: {}\ndeclarations: {}\nmargins: {})", selectors, declarations, areas);
+        // TODO
+        e("(page-rule)");
     }
 };
 
@@ -578,6 +576,99 @@ static NamespaceRule _parseNamespaceRule(Css::Sst const& sst, NamespaceScope& ns
     return {maybePrefix, Symbol::from(maybeUrl.take())};
 }
 
+static Opt<PageArea> _parsePageArea(Css::Token const& tok) {
+    Str name = next(tok.data);
+
+#define ITER(ID, NAME) \
+    if (name == NAME)  \
+        return Some(PageArea::ID);
+    FOREACH_PAGE_AREA(ITER)
+#undef ITER
+
+    logWarn("unknown page area: {}", name);
+
+    return NONE;
+}
+
+static void _parsePageMarginRule(RegisteredPropertySet& registry, Css::Sst const& sst, MutSlice<Opt<StyleRule>> res) {
+    auto area = _parsePageArea(sst.token);
+    if (not area)
+        return;
+
+    res[toUnderlyingType(*area)] = Some(StyleRule{
+
+    });
+}
+
+// https://drafts.csswg.org/css-page-3/#typedef-page-selector
+struct PageSelector {
+    Opt<Symbol> name = NONE;
+    Vec<PseudoClassSelector> pseudoPages = {};
+};
+
+// https://drafts.csswg.org/css-page-3/#typedef-page-selector-list
+using PageSelectorList = Vec<PageSelector>;
+
+static Res<PageSelector> _parsePageSelector(Cursor<Css::Sst>& s) {
+    if (s.ended())
+        return Error::invalidData("unexpected end of content");
+
+    PageSelector res;
+
+    if (s.peek() == Css::Token::IDENT) {
+        res.name = Some(Symbol::from(s.peek().token.data));
+        s.next();
+    }
+
+    while (not s.ended()) {
+        if (not s.skip(Css::Token::COLON))
+            return Error::invalidData("missing ':' at the start of pseudo page");
+
+        if (s.ended())
+            return Error::invalidData("unexpected end of content");
+
+        if (s.peek() == Css::Token::IDENT) {
+            if (s.peek() == Css::Token::ident("left")) {
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::LEFT});
+            } else if (s.peek() == Css::Token::ident("right")) {
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::RIGHT});
+            } else if (s.peek() == Css::Token::ident("first")) {
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::FIRST});
+            } else if (s.peek() == Css::Token::ident("blank")) {
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::BLANK});
+            }
+        }
+
+        s.next();
+    }
+
+    return Ok(std::move(res));
+}
+
+static Res<PageSelectorList> _parsePageSelectorList(Cursor<Css::Sst>& s) {
+    PageSelectorList res;
+
+    bool first = true;
+
+    while (not s.ended()) {
+        auto pageSelector = try$(_parsePageSelector(s));
+
+        Css::eatWhitespace(s);
+
+        if (not first and not s.skip(Css::Token::COMMA))
+            return Error::invalidData("expected ',' between page selectors");
+
+        Css::eatWhitespace(s);
+
+        res.pushBack(std::move(pageSelector));
+
+        if (first)
+            first = false;
+    }
+
+    return Ok(std::move(res));
+}
+
 static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& sst) {
     if (sst != Css::Sst::RULE)
         panic("expected rule");
@@ -587,22 +678,48 @@ static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& 
 
     PageRule res;
 
-    // Parse the selector
+    PageSelectorList selector;
+
     auto& prefix = sst.prefix.expect();
     Cursor<Css::Sst> prefixContent = prefix->content;
-    res.selectors = PageSelector::parseList(prefixContent);
+    if (auto s = _parsePageSelectorList(prefixContent)) {
+        selector = s.take();
+    } else {
+        logWarnIf(debugRule, "failed to parse selector: {}: {}", prefix->content, s);
+    }
 
-    // Parse the properties.
+    for (auto& pageSelector : selector) {
+        // TODO: Support for page name
+        res.page.selectors.pushBack(ComplexSelector{
+            .rhs = ComplexSelectorUnit{
+                .selector = Some(CompoundSelector{
+                    .type = Some(TypeSelector{
+                        .qualifiedName = QualifiedNameSelector{UNIVERSAL, "page"_sym},
+                    }),
+                }),
+                .pseudo = {
+                    PseudoCompoundSelector{
+                        .pseudoClasses = std::move(pageSelector.pseudoPages)
+                    }
+                }
+            }
+        });
+    }
+
+    NamespaceScope ns = {};
+
+    Vec<Declaration> declarations;
     for (auto const& item : sst.content) {
         if (item == Css::Sst::DECL) {
-            if (auto decl = registry.parseDeclaration(item, RegisteredPropertySet::TOP_LEVEL))
-                res.declarations.pushBack(decl.take());
+            if (auto decl = registry.parseDeclaration(item, RegisteredPropertySet::TOP_LEVEL)) {
+                declarations.pushBack(decl.take());
+            }
         } else if (item == Css::Sst::RULE and item.token == Css::Token::AT_KEYWORD) {
-            auto rule = PageAreaRule::parse(registry, item);
-            if (rule)
-                res.areas.pushBack(*rule);
-        } else {
-            logWarnIf(debugRule, "unexpected item in style rule: {}", item);
+            auto area = _parsePageArea(sst.token);
+            if (not area)
+                continue;
+
+            res.margins[toUnderlyingType(*area)] = Some(StyleRule{.selectors = SelectorList{ComplexSelector}});
         }
     }
 

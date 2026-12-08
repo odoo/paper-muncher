@@ -193,14 +193,14 @@ struct RuleIndex {
         }
     }
 
-    Vec<MatchingRule> match(MatchSubject const& subject, AncestorFilter const& ancestorFilter) {
+    Vec<MatchingRule> match(MatchSubject const& subject, Opt<AncestorFilter const&> ancestorFilter) {
         Vec<MatchingRule> matching;
 
         auto _insertIfMatch = [&](Entry const& entry) {
             if (entry.pseudoElement != subject.pseudoElement)
                 return;
 
-            if (ancestorFilter.rejects(sub(_allAncestorHashes, entry.ancestorHashes)))
+            if (ancestorFilter and ancestorFilter->rejects(sub(_allAncestorHashes, entry.ancestorHashes)))
                 return;
 
             if (Style::match(entry.selector, subject))

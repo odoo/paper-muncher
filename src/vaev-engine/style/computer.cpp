@@ -35,6 +35,12 @@ export struct Computer {
     enum struct _FeatureSet {
         MPC = 1 << 0,
         ANCESTOR_FILTER = 1 << 1,
+
+        STYLE_RULES = 2 << 1,
+        MEDIA_RULES = 3 << 1,
+        LAYER_RULES = 4 << 1,
+        SUPPORT_RULES = 5 << 1,
+        PAGE_RULES = 6 << 1,
     };
     using FeatureSet = Flags<_FeatureSet>;
     using enum _FeatureSet;
@@ -637,21 +643,33 @@ export struct Computer {
     void _addRuleToLookup(Cursor<Rule> rule, Layer layer) {
         rule->visit(
             [&](StyleRule const& r) {
+                if (not features.has(STYLE_RULES))
+                    return;
+
                 _ruleIndex.add(r, layer);
 
                 for (auto const& subRule : r.rules)
                     _addRuleToLookup(&subRule, layer);
             },
             [&](MediaRule const& r) {
+                if (not features.has(MEDIA_RULES))
+                    return;
+
                 if (r.match(_media))
                     for (auto const& subRule : r.rules)
                         _addRuleToLookup(&subRule, layer);
             },
             [&](LayerStatementRule const& r) {
+                if (not features.has(LAYER_RULES))
+                    return;
+
                 for (auto const& name : r.names)
                     _layers.declare(layer, name);
             },
             [&](LayerBlockRule const& r) {
+                if (not features.has(LAYER_RULES))
+                    return;
+
                 auto subLayer = r.name
                                     ? _layers.declare(layer, r.name.expect())
                                     : _layers.declareAnonymous(layer);
@@ -659,12 +677,18 @@ export struct Computer {
                     _addRuleToLookup(&subRule, subLayer);
             },
             [&](SupportsRule const& r) {
+                if (not features.has(SUPPORT_RULES))
+                    return;
+
                 if (r.match())
                     for (auto const& subRule : r.rules)
                         _addRuleToLookup(&subRule, layer);
             },
-            [&](auto const&) {
-                // Ignore other rule types
+            [&](PageRule const& r) {
+                if (not features.has(PAGE_RULES))
+                    return;
+
+                _ruleIndex.add(layer)
             }
         );
     }

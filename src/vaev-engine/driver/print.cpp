@@ -143,6 +143,14 @@ static Layout::InsetsAu _resolvePageMargin(Print::Margins marginSetting, Style::
     );
 }
 
+struct Page {
+    Gc::Ref<Dom::Element> element;
+    Rc<Layout::Fragment> fragments;
+};
+
+void layoutNextPage(Gc::Heap& heap, Opt<Page const&> lastPage) {
+}
+
 Vec<PageLayoutInfos> collectBreakPointsAndRunningPositions(PaginationContext& context) {
     auto startOfDocument = Layout::Breakpoint::startOfDocument();
     Vec<PageLayoutInfos> pageInfos = {};
@@ -208,19 +216,6 @@ Vec<PageLayoutInfos> collectBreakPointsAndRunningPositions(PaginationContext& co
 }
 
 export Yield<Gfx::Snapshot> print(Gc::Heap& heap, Gc::Ref<Dom::Document> dom, Print::Settings const& settings, Style::ViewerPrefs const& prefs, Opt<PageDecorator&> decorator) {
-    auto area = Style::DisplayArea::forPrint(settings);
-
-    Style::Computer computer{
-        heap,
-        area,
-        prefs,
-        dom->registeredPropertySet,
-        *dom->styleSheets,
-        dom->fontDatabase,
-    };
-    computer.build();
-    computer.styleDocument(*dom);
-
     auto initialStyle = dom->initialComputedValues();
 
     auto contentRoot = Layout::buildDocument(dom);

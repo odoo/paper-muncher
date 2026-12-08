@@ -153,6 +153,14 @@ export Symbol NAMESPACE = "http://www.w3.org/2000/xmlns/"_sym;
 
 } // namespace Xmlns
 
+namespace NonStandard {
+
+export Symbol NAMESPACE = "https://vaev-org.github.io"_sym;
+
+export Dom::QualifiedName PAGE_TAG = {Some(NAMESPACE), "page"_sym};
+
+}
+
 namespace Dom {
 
 void QualifiedName::repr(Io::Emit& e) const {

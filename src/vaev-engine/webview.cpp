@@ -25,7 +25,6 @@ static auto dumpFragments = Debug::Flag::debug("web-fragments"s, "Dump the const
 static auto dumpStacking = Debug::Flag::debug("web-stacking"s, "Dump the stacking context tree"s);
 
 export struct RenderResult {
-    Rc<Layout::Box> root;
     Rc<Layout::Fragment> fragments;
     Rc<Paint::StackingContext> stacking;
 };
@@ -37,7 +36,10 @@ export struct WebView {
     Style::ViewerPrefs _prefs = {};
 
     Gc::Ptr<Dom::Document> _document = nullptr;
-    Opt<RenderResult> _render = NONE;
+    Gc::Ptr<Dom::Document> _pageDocument = nullptr;
+
+    Opt<Rc<Layout::Box>> _boxTree = NONE;
+    Vec<RenderResult> _renderResults;
     Style::CounterSet _initialCounterSet = {};
 
     WebView(Rc<Loader::ResourceLoader> loader)
@@ -100,41 +102,73 @@ export struct WebView {
         return _document;
     }
 
-    RenderResult& ensureRender() {
-        if (_render)
-            return *_render;
+    MutSlice<RenderResult> ensureRender() {
+        if (!isEmpty(_renderResults))
+            return _renderResults;
 
         computeStyle();
 
-        auto root = makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade()));
-        Layout::Fragmentainer fragmentainer;
+        // https://drafts.csswg.org/mediaqueries/#mf-overflow-block
+        // Media that match none or scroll are said to be continuous media,
+        // while those that match paged are said to be paged media
+        if (_area.overflowBlock == Keywords::PAGED) {
+            auto root = makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade()));
+            Layout::Fragmentainer fragmentainer;
 
-        auto viewport = Layout::resolve(_area.viewport);
-        auto layout = Layout::layoutRoot(
-            *root,
-            {
-                .fragmentainer = Some<Layout::Fragmentainer&>(fragmentainer),
-                .generateFragment = true,
-                .knownSize = {Some(viewport.width), NONE},
-                .availableSpace = {viewport.width, 0_au},
-                .containingBlock = viewport,
+            auto viewport = Layout::resolve(_area.viewport);
+            auto layout = Layout::layoutRoot(
+                *root,
+                {
+                    .fragmentainer = Some(fragmentainer),
+                    .generateFragment = true,
+                    .knownSize = {Some(viewport.width), NONE},
+                    .availableSpace = {viewport.width, 0_au},
+                    .containingBlock = viewport,
+                }
+            );
+
+            auto stacking = Paint::StackingContext::establishStackingContext(layout.fragment.expect());
+
+            if (dumpFragments)
+                logDebugIf(dumpFragments, "fragments: {}", *layout.fragment);
+
+            if (dumpStacking)
+                logDebugIf(dumpStacking, "stacking: {}", stacking);
+
+            _boxTree = Some(root);
+
+            _renderResults.clear();
+            _renderResults.pushBack(RenderResult{
+                *layout.fragment,
+                stacking,
+            });
+        } else {
+            auto document = Dom::Document::create(_heap, ""_url, Dom::DocumentKind::XML, Ref::Uti::PUBLIC_XML);
+
+            Style::Computer computer{
+                _heap,
+                _area,
+                _prefs,
+                _document->registeredPropertySet,
+                *_document->styleSheets,
+                _document->fontDatabase,
+            };
+            computer.build();
+            computer.styleDocument(*_document, _initialCounterSet);
+
+            for (;;) {
+                auto el = _heap.alloc<Dom::Element>(Dom::QualifiedName{NONE, "page"_sym});
+
+                // https://drafts.csswg.org/css-page-3/#page-properties
+                // The page context inherits from the root element
+                auto subject = Style::MatchSubject{el};
+                computer.styleElement(*_document->documentElement()->computedValues(), subject);
+
+                document->appendChild(el);
             }
-        );
+        }
 
-        auto stacking = Paint::StackingContext::establishStackingContext(layout.fragment.expect());
-
-        if (dumpFragments)
-            logDebugIf(dumpFragments, "fragments: {}", *layout.fragment);
-
-        if (dumpStacking)
-            logDebugIf(dumpStacking, "stacking: {}", stacking);
-
-        _render = Some(RenderResult{
-            root,
-            *layout.fragment,
-            stacking,
-        });
-        return *_render;
+        return _renderResults;
     }
 
     void computeStyle() {
@@ -151,39 +185,39 @@ export struct WebView {
     }
 
     void invalidateRender() {
-        _render = NONE;
+        _renderResults.clear();
     }
 
     Layout::RectAu scrollableOverflow() {
-        return ensureRender().stacking->scrollableOverflow();
+        return ensureRender()[0].stacking->scrollableOverflow();
     }
 
-    Layout::RectAu borderBox() {
-        return ensureRender().fragments->borderBox();
+    Layout::RectAu borderBox(usize index = 0) {
+        return ensureRender()[index].fragments->borderBox();
     }
 
-    Gfx::Snapshot snapshot() {
+    Gfx::Snapshot snapshot(usize index = 0) {
         Gfx::Snapshot::Recorder snapshot{_area.deviceSize().ceili()};
-        ensureRender().stacking->paintRoot(snapshot);
+        ensureRender()[index].stacking->paintRoot(snapshot);
         return snapshot.finalize();
     }
 
-    Rc<Gfx::Image> rasterize() {
+    Rc<Gfx::Image> rasterize(usize index = 0) {
         auto image = Gfx::Image::alloc(_area.deviceSize().ceili());
         Gfx::CpuCanvas canvas;
         canvas.begin(image->mutPixels());
-        ensureRender().stacking->paintRoot(canvas);
+        ensureRender()[index].stacking->paintRoot(canvas);
         canvas.end();
         return image;
     }
 
-    Rc<Layout::Fragment> hittest(Math::Vec2f at) {
-        auto stacking = ensureRender().stacking;
+    Rc<Layout::Fragment> hittest(Math::Vec2f at, usize index = 0) {
+        auto stacking = ensureRender()[index].stacking;
         return stacking->hitest(at, {}).unwrapOr(stacking->fragment);
     }
 
-    void paint(Gfx::Canvas& canvas) {
-        ensureRender().stacking->paintRoot(canvas);
+    void paint(Gfx::Canvas& canvas, usize index = 0) {
+        ensureRender()[index].stacking->paintRoot(canvas);
     }
 
     [[clang::coro_wrapper]]

@@ -39,12 +39,12 @@ static bool DEBUG_PAGE = false;
     ITER(LEFT_MIDDLE, "left-middle")                 \
     ITER(LEFT_TOP, "left-top")
 
-export enum struct PageArea {
-#define ITER(ID, ...) ID,
-    FOREACH_PAGE_AREA(ITER)
-#undef ITER
-        _LEN,
-};
+// export enum struct PageArea {
+// #define ITER(ID, ...) ID,
+//     FOREACH_PAGE_AREA(ITER)
+// #undef ITER
+//         _LEN,
+// };
 
 export struct Page {
     String name = ""s;
@@ -83,103 +83,103 @@ export enum struct PagePseudo {
 #undef ITER
 };
 
-export struct PageSelector {
-    String name = ""s;
-    Vec<PagePseudo> pseudos;
-
-    static Res<PagePseudo> _parsePagePseudo(Cursor<Css::Sst>& c) {
-        auto rollback = c.rollbackPoint();
-
-        if (not c.skip(Css::Token::COLON))
-            return Error::invalidData("expected ':'");
-
-        eatWhitespace(c);
-
-        if (c.peek() != Css::Token::IDENT)
-            return Error::invalidData("expected page pseudo");
-
-        rollback.disarm();
-        auto name = c.next().token.data;
-        if (name == "first") {
-            return Ok(PagePseudo::FIRST);
-        } else if (name == "blank") {
-            return Ok(PagePseudo::BLANK);
-        } else if (name == "left") {
-            return Ok(PagePseudo::LEFT);
-        } else if (name == "right") {
-            return Ok(PagePseudo::RIGHT);
-        } else {
-            rollback.arm();
-            return Error::invalidData("unknown page pseudo");
-        }
-    }
-
-    static PageSelector parse(Cursor<Css::Sst>& c) {
-        PageSelector res;
-
-        eatWhitespace(c);
-        if (c.peek() == Css::Token::IDENT) {
-            res.name = c.next().token.data;
-        }
-
-        eatWhitespace(c);
-        while (auto it = _parsePagePseudo(c)) {
-            res.pseudos.pushBack(it.take());
-            eatWhitespace(c);
-        }
-
-        return res;
-    }
-
-    static Vec<PageSelector> parseList(Cursor<Css::Sst>& c) {
-        Vec<PageSelector> res;
-
-        eatWhitespace(c);
-        while (not c.ended()) {
-            if (c.peek() == Css::Token::COMMA) {
-                c.next();
-            } else {
-                return {};
-            }
-            res.pushBack(parse(c));
-            eatWhitespace(c);
-        }
-
-        return res;
-    }
-
-    bool match(Page const& page) const {
-        if (name and page.name != name)
-            return false;
-
-        for (auto const& pseudo : pseudos) {
-            switch (pseudo) {
-            case PagePseudo::FIRST:
-                if (page.number != 1)
-                    return false;
-                break;
-            case PagePseudo::BLANK:
-                if (page.blank)
-                    return false;
-                break;
-            case PagePseudo::LEFT:
-                if (page.number % 2 == 0)
-                    return false;
-                break;
-            case PagePseudo::RIGHT:
-                if (page.number % 2 == 1)
-                    return false;
-                break;
-            }
-        }
-
-        return true;
-    }
-
-    void repr(Io::Emit& e) const {
-        e("({} pseudos: {})", name, pseudos);
-    }
-};
+// export struct PageSelector {
+//     String name = ""s;
+//     Vec<PagePseudo> pseudos;
+//
+//     static Res<PagePseudo> _parsePagePseudo(Cursor<Css::Sst>& c) {
+//         auto rollback = c.rollbackPoint();
+//
+//         if (not c.skip(Css::Token::COLON))
+//             return Error::invalidData("expected ':'");
+//
+//         eatWhitespace(c);
+//
+//         if (c.peek() != Css::Token::IDENT)
+//             return Error::invalidData("expected page pseudo");
+//
+//         rollback.disarm();
+//         auto name = c.next().token.data;
+//         if (name == "first") {
+//             return Ok(PagePseudo::FIRST);
+//         } else if (name == "blank") {
+//             return Ok(PagePseudo::BLANK);
+//         } else if (name == "left") {
+//             return Ok(PagePseudo::LEFT);
+//         } else if (name == "right") {
+//             return Ok(PagePseudo::RIGHT);
+//         } else {
+//             rollback.arm();
+//             return Error::invalidData("unknown page pseudo");
+//         }
+//     }
+//
+//     static PageSelector parse(Cursor<Css::Sst>& c) {
+//         PageSelector res;
+//
+//         eatWhitespace(c);
+//         if (c.peek() == Css::Token::IDENT) {
+//             res.name = c.next().token.data;
+//         }
+//
+//         eatWhitespace(c);
+//         while (auto it = _parsePagePseudo(c)) {
+//             res.pseudos.pushBack(it.take());
+//             eatWhitespace(c);
+//         }
+//
+//         return res;
+//     }
+//
+//     static Vec<PageSelector> parseList(Cursor<Css::Sst>& c) {
+//         Vec<PageSelector> res;
+//
+//         eatWhitespace(c);
+//         while (not c.ended()) {
+//             if (c.peek() == Css::Token::COMMA) {
+//                 c.next();
+//             } else {
+//                 return {};
+//             }
+//             res.pushBack(parse(c));
+//             eatWhitespace(c);
+//         }
+//
+//         return res;
+//     }
+//
+//     bool match(Page const& page) const {
+//         if (name and page.name != name)
+//             return false;
+//
+//         for (auto const& pseudo : pseudos) {
+//             switch (pseudo) {
+//             case PagePseudo::FIRST:
+//                 if (page.number != 1)
+//                     return false;
+//                 break;
+//             case PagePseudo::BLANK:
+//                 if (page.blank)
+//                     return false;
+//                 break;
+//             case PagePseudo::LEFT:
+//                 if (page.number % 2 == 0)
+//                     return false;
+//                 break;
+//             case PagePseudo::RIGHT:
+//                 if (page.number % 2 == 1)
+//                     return false;
+//                 break;
+//             }
+//         }
+//
+//         return true;
+//     }
+//
+//     void repr(Io::Emit& e) const {
+//         e("({} pseudos: {})", name, pseudos);
+//     }
+// };
 
 export struct PageAreaRule {
     PageArea area;
