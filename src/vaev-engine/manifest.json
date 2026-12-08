@@ -4,6 +4,7 @@
     "type": "lib",
     "description": "The vaev web content engine",
     "subdirs": [
+        "aria",
         "css",
         "css/values",
         "dom",
@@ -16,8 +17,8 @@
         "paint",
         "style",
         "style/props",
-        "style/values",
         "style/select",
+        "style/values",
         "xml"
     ],
     "requires": [
