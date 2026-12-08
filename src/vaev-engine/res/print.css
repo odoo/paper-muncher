@@ -4,15 +4,7 @@
     margin: 0.5in;
     counter-increment: page 1;
 
-    @footnote {
-        margin-top: 10px;
-    }
-
     /* MARK: Top ------------------------------------------------------------ */
-    @-vaev-top {
-        display: flex;
-    }
-
     @top-left-corner {
         text-align: right;
         vertical-align: middle;
@@ -42,11 +34,6 @@
     }
 
     /* MARK: Left ----------------------------------------------------------- */
-    @-vaev-left {
-        display: flex;
-        flex-direction: column;
-    }
-
     @left-top {
         text-align: center;
         vertical-align: top;
@@ -67,11 +54,6 @@
     }
 
     /* MARK: Right ---------------------------------------------------------- */
-    @-vaev-right {
-        display: flex;
-        flex-direction: column;
-    }
-
     @right-top {
         text-align: center;
         vertical-align: top;
@@ -91,10 +73,6 @@
     }
 
     /* MARK: Bottom --------------------------------------------------------- */
-    @-vaev-bottom {
-        display: flex;
-    }
-
     @bottom-left-corner {
         text-align: right;
         vertical-align: middle;

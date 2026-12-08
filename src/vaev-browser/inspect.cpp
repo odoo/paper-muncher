@@ -582,7 +582,7 @@ Ui::Child inspectStyleFragment(Rc<WebView> webview, InspectState const& s, Ui::A
         //       be const, but there is no easy way of constructing a
         //       OriginatingElement object from a const Dom::Element pointer.
         if (auto element = const_cast<InspectState&>(s).selectedNode->as<Dom::Element>()) {
-            auto fragments = webview->ensureRender().stacking->visibleFragmentsOf(element.upgrade()) | Collect<Vec<Rc<Layout::Fragment>>>();
+            auto fragments = webview->ensureRender()[0].stacking->visibleFragmentsOf(element.upgrade()) | Collect<Vec<Rc<Layout::Fragment>>>();
             Ui::Children items =
                 iter(fragments) |
                 Selecti([&, send](auto f, auto i) {

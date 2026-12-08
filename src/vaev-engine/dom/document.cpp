@@ -47,6 +47,21 @@ export struct Document : Node {
     Rc<Font::Database> fontDatabase;
     Style::CounterStyleSet counters = {};
 
+    struct PageContext {
+        Style::StyleSheetList _styleSheets = {};
+        // Syntetic DOM fragment that reflects the current page structure if any.
+        Gc::Ptr<Element> dom = nullptr;
+
+        PageContext() {
+            _styleSheets.add(Style::StyleSheet{});
+        }
+
+        Rc<Style::StyleSheet> styleSheet() {
+            return _styleSheets.items[0];
+        }
+    };
+    PageContext pageContext;
+
     static Gc::Ref<Document> create(Gc::Heap& heap, Ref::Url url, DocumentKind kind, Ref::Uti contentType) {
         auto styleSheets = heap.alloc<Style::StyleSheetList>();
         auto doc = heap.alloc<Dom::Document>(url, kind, contentType, styleSheets);

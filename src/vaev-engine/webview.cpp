@@ -36,7 +36,6 @@ export struct WebView {
     Style::ViewerPrefs _prefs = {};
 
     Gc::Ptr<Dom::Document> _document = nullptr;
-    Gc::Ptr<Dom::Document> _pageDocument = nullptr;
 
     Opt<Rc<Layout::Box>> _boxTree = NONE;
     Vec<RenderResult> _renderResults;
@@ -79,6 +78,10 @@ export struct WebView {
                     _heap, *_loader, url, ct
                 )
             );
+
+            for (auto const& rule: _document->pageContext.styleSheet()->rules) {
+                logInfo("Generated rule:\n{}", Style::serialize(rule));
+            }
         } else if (intent == Ref::Uti::PUBLIC_MODIFY) {
             _document = co_trya$(Loader::viewSourceAsync(_heap, *_loader, url, ct));
         } else {
@@ -111,7 +114,9 @@ export struct WebView {
         // https://drafts.csswg.org/mediaqueries/#mf-overflow-block
         // Media that match none or scroll are said to be continuous media,
         // while those that match paged are said to be paged media
-        if (_area.overflowBlock == Keywords::PAGED) {
+        if (_area.overflowBlock != Keywords::PAGED) {
+            _document->pageContext.dom = nullptr;
+
             auto root = makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade()));
             Layout::Fragmentainer fragmentainer;
 
@@ -143,29 +148,38 @@ export struct WebView {
                 stacking,
             });
         } else {
-            auto document = Dom::Document::create(_heap, ""_url, Dom::DocumentKind::XML, Ref::Uti::PUBLIC_XML);
+            auto pageList = _heap.alloc<Dom::Element>(NonStandard::PAGELIST_TAG);
+
+            Style::StyleSheetList stylesheets;
 
             Style::Computer computer{
+                {},
                 _heap,
                 _area,
                 _prefs,
                 _document->registeredPropertySet,
-                *_document->styleSheets,
+                _document->pageContext._styleSheets,
                 _document->fontDatabase,
             };
             computer.build();
-            computer.styleDocument(*_document, _initialCounterSet);
 
+            usize pageNumber = 1;
             for (;;) {
-                auto el = _heap.alloc<Dom::Element>(Dom::QualifiedName{NONE, "page"_sym});
+                auto pageEl = _heap.alloc<Dom::Element>(NonStandard::PAGE_TAG);
+                pageEl->pageNumber = pageNumber++;
+
+                pageList->appendChild(pageEl);
 
                 // https://drafts.csswg.org/css-page-3/#page-properties
                 // The page context inherits from the root element
-                auto subject = Style::MatchSubject{el};
+                auto subject = Style::MatchSubject{pageEl};
                 computer.styleElement(*_document->documentElement()->computedValues(), subject);
 
-                document->appendChild(el);
+                // TODO
+                break;
             }
+
+            _document->pageContext.dom = pageList;
         }
 
         return _renderResults;
@@ -173,6 +187,7 @@ export struct WebView {
 
     void computeStyle() {
         Style::Computer computer{
+            {Style::Computer::MPC, Style::Computer::ANCESTOR_FILTER},
             _heap,
             _area,
             _prefs,
@@ -220,10 +235,10 @@ export struct WebView {
         ensureRender()[index].stacking->paintRoot(canvas);
     }
 
-    [[clang::coro_wrapper]]
-    Yield<Gfx::Snapshot> print(Print::Settings const& settings, Opt<Driver::PageDecorator&> decorator = NONE) const {
-        return Driver::print(_heap, _document.upgrade(), settings, _prefs, decorator);
-    }
+    // [[clang::coro_wrapper]]
+    // Yield<Gfx::Snapshot> print(Print::Settings const& settings, Opt<Driver::PageDecorator&> decorator = NONE) const {
+    //     return Driver::print(_heap, _document.upgrade(), settings, _prefs, decorator);
+    // }
 };
 
 } // namespace Vaev

@@ -157,6 +157,7 @@ namespace NonStandard {
 
 export Symbol NAMESPACE = "https://vaev-org.github.io"_sym;
 
+export Dom::QualifiedName PAGELIST_TAG = {Some(NAMESPACE), "pagelist"_sym};
 export Dom::QualifiedName PAGE_TAG = {Some(NAMESPACE), "page"_sym};
 
 }

@@ -35,12 +35,6 @@ export struct Computer {
     enum struct _FeatureSet {
         MPC = 1 << 0,
         ANCESTOR_FILTER = 1 << 1,
-
-        STYLE_RULES = 2 << 1,
-        MEDIA_RULES = 3 << 1,
-        LAYER_RULES = 4 << 1,
-        SUPPORT_RULES = 5 << 1,
-        PAGE_RULES = 6 << 1,
     };
     using FeatureSet = Flags<_FeatureSet>;
     using enum _FeatureSet;
@@ -179,35 +173,6 @@ export struct Computer {
         }
 
         return currentCounters;
-    }
-
-    // MARK: Cascading ---------------------------------------------------------
-
-    void _evalRule(Rule const& rule, Page const& page, PageComputedValues& c) {
-        rule.visit(
-            [&](PageRule const& r) {
-                if (r.match(page))
-                    r.apply(_registeredPropertySet, c);
-            },
-            [&](MediaRule const& r) {
-                if (r.match(_media))
-                    for (auto const& subRule : r.rules)
-                        _evalRule(subRule, page, c);
-            },
-            [&](LayerBlockRule const& r) {
-                // FIXME: Page rules are applied in source order, ignoring layer order.
-                for (auto const& subRule : r.rules)
-                    _evalRule(subRule, page, c);
-            },
-            [&](SupportsRule const& r) {
-                if (r.match())
-                    for (auto const& subRule : r.rules)
-                        _evalRule(subRule, page, c);
-            },
-            [&](auto const&) {
-                // Ignore other rule types
-            }
-        );
     }
 
     // MARK: Computing ---------------------------------------------------------
@@ -479,21 +444,6 @@ export struct Computer {
         return values._inner;
     }
 
-    Rc<PageComputedValues> computeValues(ComputedValues const& parent, Page const& page) {
-        auto computed = makeRc<PageComputedValues>(_heap, parent);
-
-        for (auto const& sheet : _stylesheets.items)
-            for (auto const& rule : sheet->rules)
-                _evalRule(rule, page, *computed);
-
-        for (auto& area : computed->_areas) {
-            auto font = _lookupFontface(*area->computedValues());
-            area->_computedValues.expect("unstyled page area")->fontFace = font;
-        }
-
-        return computed;
-    }
-
     // MARK: Styling -----------------------------------------------------------
 
     void generatePseudoElement(ComputedValues const& parentComputedValues, MatchSubject& subject) {
@@ -643,33 +593,21 @@ export struct Computer {
     void _addRuleToLookup(Cursor<Rule> rule, Layer layer) {
         rule->visit(
             [&](StyleRule const& r) {
-                if (not features.has(STYLE_RULES))
-                    return;
-
                 _ruleIndex.add(r, layer);
 
                 for (auto const& subRule : r.rules)
                     _addRuleToLookup(&subRule, layer);
             },
             [&](MediaRule const& r) {
-                if (not features.has(MEDIA_RULES))
-                    return;
-
                 if (r.match(_media))
                     for (auto const& subRule : r.rules)
                         _addRuleToLookup(&subRule, layer);
             },
             [&](LayerStatementRule const& r) {
-                if (not features.has(LAYER_RULES))
-                    return;
-
                 for (auto const& name : r.names)
                     _layers.declare(layer, name);
             },
             [&](LayerBlockRule const& r) {
-                if (not features.has(LAYER_RULES))
-                    return;
-
                 auto subLayer = r.name
                                     ? _layers.declare(layer, r.name.expect())
                                     : _layers.declareAnonymous(layer);
@@ -677,19 +615,11 @@ export struct Computer {
                     _addRuleToLookup(&subRule, subLayer);
             },
             [&](SupportsRule const& r) {
-                if (not features.has(SUPPORT_RULES))
-                    return;
-
                 if (r.match())
                     for (auto const& subRule : r.rules)
                         _addRuleToLookup(&subRule, layer);
             },
-            [&](PageRule const& r) {
-                if (not features.has(PAGE_RULES))
-                    return;
-
-                _ruleIndex.add(layer)
-            }
+            [&](auto const&) {}
         );
     }
 };

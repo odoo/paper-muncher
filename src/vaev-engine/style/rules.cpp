@@ -131,28 +131,23 @@ export struct NamespaceRule {
 };
 
 // https://drafts.csswg.org/css-page-3/#margin-at-rules
-#define FOREACH_PAGE_AREA(ITER)                            \
-    ITER(FOOTNOTE, "-vaev-footnote")                       \
-    ITER(TOP, "-vaev-top")                                 \
-    ITER(TOP_LEFT_CORNER, "-vaev-top-left-corner")         \
-    ITER(TOP_LEFT, "-vaev-top-left")                       \
-    ITER(TOP_CENTER, "-vaev-top-center")                   \
-    ITER(TOP_RIGHT, "-vaev-top-right")                     \
-    ITER(TOP_RIGHT_CORNER, "-vaev-top-right-corner")       \
-    ITER(RIGHT, "-vaev-right")                             \
-    ITER(RIGHT_TOP, "-vaev-right-top")                     \
-    ITER(RIGHT_MIDDLE, "-vaev-right-middle")               \
-    ITER(RIGHT_BOTTOM, "-vaev-right-bottom")               \
-    ITER(BOTTOM, "-vaev-bottom")                           \
-    ITER(BOTTOM_RIGHT_CORNER, "-vaev-bottom-right-corner") \
-    ITER(BOTTOM_RIGHT, "-vaev-bottom-right")               \
-    ITER(BOTTOM_CENTER, "-vaev-bottom-center")             \
-    ITER(BOTTOM_LEFT, "-vaev-bottom-left")                 \
-    ITER(BOTTOM_LEFT_CORNER, "-vaev-bottom-left-corner")   \
-    ITER(LEFT, "-vaev-left")                               \
-    ITER(LEFT_BOTTOM, "-vaev-left-bottom")                 \
-    ITER(LEFT_MIDDLE, "-vaev-left-middle")                 \
-    ITER(LEFT_TOP, "-vaev-left-top")
+#define FOREACH_PAGE_AREA(ITER)                                                     \
+    ITER(TOP_LEFT_CORNER, "top-left-corner", "::-vaev-top-left-corner")             \
+    ITER(TOP_LEFT, "top-left", "::-vaev-top-left")                                  \
+    ITER(TOP_CENTER, "top-center", "::-vaev-top-center")                            \
+    ITER(TOP_RIGHT, "top-right", "::-vaev-top-right")                               \
+    ITER(TOP_RIGHT_CORNER, "top-right-corner", "::-vaev-top-right-corner")          \
+    ITER(RIGHT_TOP, "right-top", "::-vaev-right-top")                               \
+    ITER(RIGHT_MIDDLE, "right-middle", "::-vaev-right-middle")                      \
+    ITER(RIGHT_BOTTOM, "right-bottom", "::-vaev-right-bottom")                      \
+    ITER(BOTTOM_RIGHT_CORNER, "bottom-right-corner", "::-vaev-bottom-right-corner") \
+    ITER(BOTTOM_RIGHT, "bottom-right", "::-vaev-bottom-right")                      \
+    ITER(BOTTOM_CENTER, "bottom-center", "::-vaev-bottom-center")                   \
+    ITER(BOTTOM_LEFT, "bottom-left", "::-vaev-bottom-left")                         \
+    ITER(BOTTOM_LEFT_CORNER, "bottom-left-corner", "::-vaev-bottom-left-corner")    \
+    ITER(LEFT_BOTTOM, "left-bottom", "::-vaev-left-bottom")                         \
+    ITER(LEFT_MIDDLE, "left-middle", "::-vaev-left-middle")                         \
+    ITER(LEFT_TOP, "left-top", "::-vaev-left-top")
 
 export enum struct PageArea {
 #define ITER(ID, ...) ID,
@@ -161,10 +156,42 @@ export enum struct PageArea {
         _LEN,
 };
 
+export Symbol pageAreaPseudoElement(PageArea area) {
+    switch (area) {
+#define ITER(ID, NAME, PSEUDO) \
+    case PageArea::ID:         \
+        return Symbol::from(PSEUDO);
+        FOREACH_PAGE_AREA(ITER)
+#undef ITER
+    case PageArea::_LEN:
+        unreachable();
+    }
+}
+
+// https://drafts.csswg.org/css-page-3/#typedef-page-selector
+struct PageSelector {
+    Opt<Symbol> name = NONE;
+    Vec<PseudoClassSelector> pseudoPages = {};
+
+    void repr(Io::Emit& e) const {
+        // TODO
+        e("(page-selector name={} pseudoPages={})", name, pseudoPages);
+    }
+};
+
+// https://drafts.csswg.org/css-page-3/#typedef-page-selector-list
+using PageSelectorList = Vec<PageSelector>;
+
+export struct PageMarginRule {
+    PageArea area;
+    Vec<Declaration> declarations;
+};
+
 // https://drafts.csswg.org/css-page-3/#syntax-page-selector
 export struct PageRule {
-    StyleRule page;
-    Array<Opt<StyleRule>, 16> margins;
+    PageSelectorList selectors;
+    Vec<Declaration> declarations;
+    Vec<PageMarginRule> margins;
 
     void repr(Io::Emit& e) const {
         // TODO
@@ -579,8 +606,8 @@ static NamespaceRule _parseNamespaceRule(Css::Sst const& sst, NamespaceScope& ns
 static Opt<PageArea> _parsePageArea(Css::Token const& tok) {
     Str name = next(tok.data);
 
-#define ITER(ID, NAME) \
-    if (name == NAME)  \
+#define ITER(ID, NAME, PSEUDO) \
+    if (name == NAME)          \
         return Some(PageArea::ID);
     FOREACH_PAGE_AREA(ITER)
 #undef ITER
@@ -589,25 +616,6 @@ static Opt<PageArea> _parsePageArea(Css::Token const& tok) {
 
     return NONE;
 }
-
-static void _parsePageMarginRule(RegisteredPropertySet& registry, Css::Sst const& sst, MutSlice<Opt<StyleRule>> res) {
-    auto area = _parsePageArea(sst.token);
-    if (not area)
-        return;
-
-    res[toUnderlyingType(*area)] = Some(StyleRule{
-
-    });
-}
-
-// https://drafts.csswg.org/css-page-3/#typedef-page-selector
-struct PageSelector {
-    Opt<Symbol> name = NONE;
-    Vec<PseudoClassSelector> pseudoPages = {};
-};
-
-// https://drafts.csswg.org/css-page-3/#typedef-page-selector-list
-using PageSelectorList = Vec<PageSelector>;
 
 static Res<PageSelector> _parsePageSelector(Cursor<Css::Sst>& s) {
     if (s.ended())
@@ -620,43 +628,51 @@ static Res<PageSelector> _parsePageSelector(Cursor<Css::Sst>& s) {
         s.next();
     }
 
-    while (not s.ended()) {
-        if (not s.skip(Css::Token::COLON))
-            return Error::invalidData("missing ':' at the start of pseudo page");
-
-        if (s.ended())
-            return Error::invalidData("unexpected end of content");
-
-        if (s.peek() == Css::Token::IDENT) {
+    while (s.skip(Css::Token::COLON)) {
+        if (not s.ended() and s.peek() == Css::Token::IDENT) {
             if (s.peek() == Css::Token::ident("left")) {
                 res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::LEFT});
+                s.next();
+                continue;
             } else if (s.peek() == Css::Token::ident("right")) {
                 res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::RIGHT});
+                s.next();
+                continue;
             } else if (s.peek() == Css::Token::ident("first")) {
                 res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::FIRST});
+                s.next();
+                continue;
             } else if (s.peek() == Css::Token::ident("blank")) {
                 res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::BLANK});
+                s.next();
+                continue;
             }
         }
 
-        s.next();
+        return Error::invalidData("invalid pseudo-page");
     }
 
     return Ok(std::move(res));
 }
 
 static Res<PageSelectorList> _parsePageSelectorList(Cursor<Css::Sst>& s) {
+
     PageSelectorList res;
 
     bool first = true;
 
+    Css::eatWhitespace(s);
+
     while (not s.ended()) {
+        if (not first) {
+            if (not s.skip(Css::Token::COMMA))
+                return Error::invalidData("expected ',' between page selectors");
+            Css::eatWhitespace(s);
+        }
+
         auto pageSelector = try$(_parsePageSelector(s));
 
         Css::eatWhitespace(s);
-
-        if (not first and not s.skip(Css::Token::COMMA))
-            return Error::invalidData("expected ',' between page selectors");
 
         Css::eatWhitespace(s);
 
@@ -678,48 +694,44 @@ static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& 
 
     PageRule res;
 
-    PageSelectorList selector;
-
     auto& prefix = sst.prefix.expect();
     Cursor<Css::Sst> prefixContent = prefix->content;
+
     if (auto s = _parsePageSelectorList(prefixContent)) {
-        selector = s.take();
+        res.selectors = s.take();
     } else {
         logWarnIf(debugRule, "failed to parse selector: {}: {}", prefix->content, s);
     }
 
-    for (auto& pageSelector : selector) {
-        // TODO: Support for page name
-        res.page.selectors.pushBack(ComplexSelector{
-            .rhs = ComplexSelectorUnit{
-                .selector = Some(CompoundSelector{
-                    .type = Some(TypeSelector{
-                        .qualifiedName = QualifiedNameSelector{UNIVERSAL, "page"_sym},
-                    }),
-                }),
-                .pseudo = {
-                    PseudoCompoundSelector{
-                        .pseudoClasses = std::move(pageSelector.pseudoPages)
-                    }
-                }
-            }
-        });
-    }
-
     NamespaceScope ns = {};
 
-    Vec<Declaration> declarations;
     for (auto const& item : sst.content) {
         if (item == Css::Sst::DECL) {
             if (auto decl = registry.parseDeclaration(item, RegisteredPropertySet::TOP_LEVEL)) {
-                declarations.pushBack(decl.take());
+                res.declarations.pushBack(decl.take());
             }
         } else if (item == Css::Sst::RULE and item.token == Css::Token::AT_KEYWORD) {
-            auto area = _parsePageArea(sst.token);
-            if (not area)
+            auto area = _parsePageArea(item.token);
+            if (not area) {
+                logWarnIf(debugRule, "invalid margin area name");
                 continue;
+            }
 
-            res.margins[toUnderlyingType(*area)] = Some(StyleRule{.selectors = SelectorList{ComplexSelector}});
+            Vec<Declaration> marginDeclarations;
+            for (auto const& marginItem : item.content) {
+                if (auto decl = registry.parseDeclaration(marginItem, RegisteredPropertySet::TOP_LEVEL)) {
+                    marginDeclarations.pushBack(decl.take());
+                } else {
+                    logWarnIf(debugRule, "unexpected declaration in page margin rule");
+                }
+            }
+
+            res.margins.pushBack(PageMarginRule{
+                .area = *area,
+                .declarations = std::move(marginDeclarations),
+            });
+        } else {
+            logWarnIf(debugRule, "unexpected declaration in page rule");
         }
     }
 
@@ -769,6 +781,90 @@ static Opt<Rule> _parseNestedRule(RegisteredPropertySet& registry, Css::Sst cons
     } else if (auto rule = _parseNestedStyleRule(registry, sst, origin, ns, parent))
         return Some(Rule{rule.take()});
     return NONE;
+}
+
+export Res<> serialize(Io::TextWriter& w, Rule const& rule, isize indentation = 0) {
+    return rule.visit(
+        [&](StyleRule const& r) -> Res<> {
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(serialize(w, r.selectors));
+            try$(w.writeStr(" {\n"s));
+
+            indentation += 4;
+
+            for (auto const& decl : r.declarations) {
+                for (isize i = 0; i < indentation; i++)
+                    try$(w.writeRune(' '));
+
+                try$(w.writeStr(decl.property->registration->name.str()));
+                try$(w.writeStr(": "s));
+                try$(decl.property->serialize(w));
+                try$(w.writeStr(";\n"s));
+            }
+
+            for (auto const& nested : r.rules) {
+                try$(serialize(w, nested, indentation));
+                try$(w.writeRune('\n'));
+            }
+
+            indentation -= 4;
+
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(w.writeStr("}"s));
+
+            return Ok();
+        },
+        [&](MediaRule const& r) -> Res<> {
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(Io::format(w, "@media {} {{\n", r.media));
+
+            for (auto const& nested : r.rules) {
+                try$(serialize(w, nested, indentation + 4));
+                try$(w.writeRune('\n'));
+            }
+
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(w.writeStr("}"s));
+
+            return Ok();
+        },
+        [&](SupportsRule const& r) -> Res<> {
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(Io::format(w, "@supports ({}) {{\n", r._matched));
+
+            for (auto const& nested : r.rules) {
+                try$(serialize(w, nested, indentation + 4));
+                try$(w.writeRune('\n'));
+            }
+
+            for (isize i = 0; i < indentation; i++)
+                try$(w.writeRune(' '));
+
+            try$(w.writeStr("}"s));
+
+            return Ok();
+        },
+        [](auto const&) -> Res<> {
+            // TODO
+            return Ok();
+        }
+    );
+}
+
+export String serialize(Rule const& rule) {
+    Io::StringWriter sw;
+    serialize(sw, rule).expect("serializing to a string");
+    return sw.take();
 }
 
 } // namespace Vaev::Style
