@@ -51,6 +51,12 @@ static Res<> _expectSameUsed(Test::Driver& _driver, Str test, Str ref) {
     return Ok();
 }
 
+// https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-color/parsing/color-computed-color-function.html
+test$("vaev-style-wpt-css-css-color-parsing-color-computed-color-function") {
+    try$(_expectSameUsed(_driver, "color(srgb calc(50% * 3) calc(-150% / 3) calc(50%) / calc(-50% * 3))", "color(srgb 1.5 -0.5 0.5 / 0)"));
+    return Ok();
+}
+
 // https://github.com/web-platform-tests/wpt/blob/ba6d9f67/css/css-color/parsing/color-computed-rgb.html
 test$("vaev-style-wpt-css-css-color-parsing-color-computed-rgb") {
     try$(_expectSameUsed(_driver, "rgb(none none none)", "color(srgb none none none)"));
