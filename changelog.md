@@ -10,14 +10,15 @@
 
 ## Changes
 
- - Added support for CSS rules nesting [#385](https://github.com/odoo/paper-muncher/pull/385)
+ - Added support for CSS rule nesting [#385](https://github.com/odoo/paper-muncher/pull/385)
  - Added support for @support rules [#320](https://github.com/odoo/paper-muncher/pull/320)
  - New and improved CSS selector engine [#365](https://github.com/odoo/paper-muncher/pull/365)
  - New and improved handling of CSS calc() [#338](https://github.com/odoo/paper-muncher/pull/338)
- - Greatly improved handling of relative length unit [#338](https://github.com/odoo/paper-muncher/pull/338)
+ - Greatly improved handling of relative length units [#338](https://github.com/odoo/paper-muncher/pull/338)
  - Added support for oklab colors [#373](https://github.com/odoo/paper-muncher/pull/373)
- - Implemented support logical properties (inline/block padding, margins, and borders) [#377](https://github.com/odoo/paper-muncher/pull/377)
- - Implemented support for SVG ellipse, line, polyline and polygon. [357](https://github.com/odoo/paper-muncher/pull/357)
+ - Allow calc() in rgb(), hsl() and color() [#378](https://github.com/odoo/paper-muncher/pull/378)
+ - Implemented support for logical properties (inline/block padding, margins, and borders) [#377](https://github.com/odoo/paper-muncher/pull/377)
+ - Implemented support for SVG ellipse, line, polyline, and polygon. [357](https://github.com/odoo/paper-muncher/pull/357)
  - And many more random bug fixes all around the engine!
 
 [GitHub Link](https://github.com/odoo/paper-muncher/releases/tag/v0.11.0)
