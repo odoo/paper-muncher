@@ -401,12 +401,14 @@ export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mai
                 }
             }
 
+            auto simplified = Css::ProductNode{std::move(simplifiedChildren)};
+
             // 4. If root contains only numeric values and/or Invert nodes containing numeric values, and multiplying the types of all the children
             //    (noting that the type of an Invert node is the inverse of its child’s type) results in a type that matches any of the types that a math
             //    function can resolve to, return the result of multiplying all the values of the children (noting that the value of an Invert node is the
             //    reciprocal of its child’s value), expressed in the result’s canonical unit.
             bool containsOnlyCanonicalNumerics = true;
-            for (auto const& child : simplifiedChildren) {
+            for (auto const& child : simplified.children) {
                 if (auto numeric = child.is<UnitValue>(); numeric and numeric->isCanonical())
                     continue;
 
@@ -417,7 +419,7 @@ export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mai
                 break;
             }
 
-            auto type = Css::determineType(product, NONE);
+            auto type = Css::determineType(simplified, NONE);
             Opt<UnitValue::Unit> resultUnit = NONE;
             if (type and type->isEmpty())
                 resultUnit = Some(UnitValue::Unit::NONE);
@@ -427,7 +429,7 @@ export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mai
             if (containsOnlyCanonicalNumerics and resultUnit) {
                 f64 accumulator = 1.0;
 
-                for (auto const& child : simplifiedChildren) {
+                for (auto const& child : simplified.children) {
                     if (auto numeric = child.is<UnitValue>()) {
                         accumulator *= numeric->value();
                     } else if (auto invert = child.is<Css::InvertNode>()) {
@@ -439,7 +441,7 @@ export Calc simplify(Calc const& calc, auto const& ctx, Opt<NumericBaseType> mai
             }
 
             // 5. Return root.
-            return Css::ProductNode{std::move(simplifiedChildren)};
+            return simplified;
         }
     );
 }
