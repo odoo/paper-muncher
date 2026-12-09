@@ -27,6 +27,7 @@ static auto dumpStacking = Debug::Flag::debug("web-stacking"s, "Dump the stackin
 export struct RenderResult {
     Rc<Layout::Fragment> fragments;
     Rc<Paint::StackingContext> stacking;
+    Layout::Vec2Au viewport;
 };
 
 export struct WebView {
@@ -79,7 +80,7 @@ export struct WebView {
                 )
             );
 
-            for (auto const& rule: _document->pageContext.styleSheet()->rules) {
+            for (auto const& rule : _document->pageContext.styleSheet()->rules) {
                 logInfo("Generated rule:\n{}", Style::serialize(rule));
             }
         } else if (intent == Ref::Uti::PUBLIC_MODIFY) {
@@ -141,14 +142,9 @@ export struct WebView {
                 logDebugIf(dumpStacking, "stacking: {}", stacking);
 
             _renderResults.clear();
-            _renderResults.pushBack(RenderResult{
-                *layout.fragment,
-                stacking,
-            });
+            _renderResults.pushBack(RenderResult{*layout.fragment, std::move(stacking), viewport});
         } else {
             auto doc = _heap.alloc<Dom::DocumentFragment>();
-
-            Style::StyleSheetList stylesheets;
 
             Style::Computer computer{
                 {},
@@ -161,29 +157,153 @@ export struct WebView {
             };
             computer.build();
 
+            struct PageInfo {
+                Gc::Ref<Dom::Element> element;
+                Layout::Breakpoint breakpoint;
+                Layout::RectAu pageContent;
+                Layout::Vec2Au pageSize;
+            };
+
+            auto startOfDocument = Layout::Breakpoint::startOfDocument();
+            Vec<PageInfo> pageInfos;
+
             usize pageNumber = 1;
-            for (;;) {
+            while (true) {
                 auto pageEl = _heap.alloc<Dom::Element>(NonStandard::PAGE_TAG);
                 pageEl->pageNumber = pageNumber++;
 
                 doc->appendChild(pageEl);
 
                 auto pageSubject = Style::MatchSubject{pageEl};
-                auto pageStyle = computer.computeValues(*_document->documentElement()->computedValues(), pageSubject);
-                pageEl->_computedValues = Some(pageStyle);
+                auto style = computer.computeValues(*_document->documentElement()->computedValues(), pageSubject);
+                pageEl->_computedValues = Some(style);
 
                 for (usize i = 0; i < enumLen<Style::PageArea>(); i++) {
                     auto marginSubject = pageSubject.withPseudoElement(Style::pageAreaPseudoElement(static_cast<Style::PageArea>(i)));
                     computer.generatePseudoElement(*pageEl->computedValues(), marginSubject);
                 }
 
-                // TODO
-                break;
+                auto pageSize = style->page->size.visit(
+                    [&](Keywords::Auto) -> Layout::Vec2Au {
+                        return Layout::resolve(_area.viewport);
+                    },
+                    [&](Pair<Style::Px> const& size) -> Layout::Vec2Au {
+                        return {Layout::resolve(size.v0), Layout::resolve(size.v1)};
+                    }
+                );
+
+                // https://drafts.csswg.org/css-page/#page-properties
+                // Percentage values on the margin and padding properties are relative to the dimensions of the containing
+                // block. For right and left values, percentages are relative to the width of the containing block; for top and
+                // bottom values, percentages are relative to the height of the containing block.
+
+                auto resolvePageMargin = [](Style::Margin const& margin, Layout::Au percentBasis) {
+                    return margin.visit(
+                        [](Keywords::Auto) {
+                            // FIXME: Use layout2 infra to solve the equation 'auto' margins.
+                            return 0_au;
+                        },
+                        [&](Style::PxPercent const& calc) {
+                            return Layout::resolve(calc, percentBasis);
+                        }
+                    );
+                };
+
+                auto margins = Layout::InsetsAu{
+                    resolvePageMargin(style->margin->top, pageSize.height),
+                    resolvePageMargin(style->margin->end, pageSize.width),
+                    resolvePageMargin(style->margin->bottom, pageSize.height),
+                    resolvePageMargin(style->margin->start, pageSize.width),
+                };
+
+                auto paddings = Layout::InsetsAu{
+                    Layout::resolve(style->padding->top, pageSize.height),
+                    Layout::resolve(style->padding->end, pageSize.width),
+                    Layout::resolve(style->padding->bottom, pageSize.height),
+                    Layout::resolve(style->padding->start, pageSize.width),
+                };
+
+                auto borders = Layout::InsetsAu{
+                    Layout::resolve(style->borders->top.width),
+                    Layout::resolve(style->borders->end.width),
+                    Layout::resolve(style->borders->bottom.width),
+                    Layout::resolve(style->borders->start.width),
+                };
+
+                auto pageContent = Layout::RectAu{pageSize}.shrink(margins).shrink(paddings).shrink(borders);
+
+                auto fragmentainer = Layout::Fragmentainer{pageContent.height, pageContent.top()};
+
+                fragmentainer.enterDiscovery();
+
+                auto outDiscovery = Layout::layoutRoot(
+                    *_boxTree.expect(),
+                    {
+                        .fragmentainer = Some(fragmentainer),
+                        .knownSize = {Some(pageContent.width), NONE},
+                        .position = pageContent.topStart(),
+                        .availableSpace = pageContent.size(),
+                        .containingBlock = pageContent.size(),
+                        .pageNumber = pageNumber,
+                        .breakpointTraverser = Layout::BreakpointTraverser(
+                            pageInfos ? &last(pageInfos).breakpoint : &startOfDocument
+                        ),
+                        .atFragmentainerStart = true,
+                    }
+                );
+
+                fragmentainer.leaveDiscovery();
+
+                auto breakpoint =
+                    outDiscovery.completelyLaidOut
+                        ? Layout::Breakpoint::classB(1, false)
+                        : outDiscovery.breakpoint.expect();
+
+                if (pageInfos and breakpoint == last(pageInfos).breakpoint)
+                    panic("pagination made no progress");
+
+                pageInfos.pushBack(PageInfo{
+                    .element = pageEl,
+                    .breakpoint = std::move(breakpoint),
+                    .pageContent = pageContent,
+                    .pageSize = pageSize,
+                });
+
+                if (outDiscovery.completelyLaidOut)
+                    break;
             }
 
-            for (auto page : doc->iterChildrenOfType<Dom::Element>()) {
-                auto pageBoxTree = Layout::buildElement(page);
+            for (auto& [infos, i] : iter(pageInfos) | Index()) {
+                auto fragmentainer = Layout::Fragmentainer{infos.pageContent.height, infos.pageContent.top()};
+
+                auto output = Layout::layoutRoot(
+                    *_boxTree.expect(),
+                    {
+                        .fragmentainer = Some(fragmentainer),
+                        .generateFragment = true,
+                        .knownSize = {Some(infos.pageContent.width), NONE},
+                        .position = infos.pageContent.topStart(),
+                        .availableSpace = infos.pageContent.size(),
+                        .containingBlock = infos.pageContent.size(),
+                        // .runningPosition = &paginationContext.runningPosition,
+                        .pageNumber = i + 1,
+                        .breakpointTraverser = Layout::BreakpointTraverser{
+                            i == 0 ? &startOfDocument : &pageInfos[i - 1].breakpoint,
+                            &infos.breakpoint,
+                        },
+                        .atFragmentainerStart = true,
+                    }
+                );
+
+                auto stacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
+
+                _renderResults.pushBack(RenderResult{
+                    .fragments = *output.fragment,
+                    .stacking = std::move(stacking),
+                    .viewport = infos.pageSize,
+                });
             }
+
             _document->pageContext.dom = doc;
         }
 

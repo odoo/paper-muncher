@@ -179,6 +179,8 @@ export struct DisplayArea {
             .type = Keywords::PRINT,
             .viewport = {Px{static_cast<f64>(pageSize.width) / settings.scale}, Px{static_cast<f64>(pageSize.height) / settings.scale}},
             .resolution = Dppx{settings.scale},
+            .overflowBlock = Keywords::PAGED,
+            .overflowInline = Keywords::NONE,
         };
     }
 
