@@ -43,12 +43,12 @@ struct Viewport : Ui::View<Viewport> {
         g.scale(_props.scale);
         _webview->paint(g);
 
-        auto& render = _webview->ensureRender();
+        auto render = _webview->ensureRender();
 
         if (_props.wireframe)
-            render.stacking->paintWireframe(g, {});
+            render[0].stacking->paintWireframe(g, {});
         if (_props.selected)
-            render.stacking->paintOverlay(g, _props.selected.expect(), _webview->scrollableOverflow().cast<f64>());
+            render[0].stacking->paintOverlay(g, _props.selected.expect(), _webview->scrollableOverflow().cast<f64>());
 
         g.pop();
 

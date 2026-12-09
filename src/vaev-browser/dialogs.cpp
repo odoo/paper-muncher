@@ -12,11 +12,13 @@ using namespace Karm;
 namespace Vaev::View {
 
 export Ui::Child printDialog(Rc<WebView> webview) {
-    return Print::printDialog(
-        [webview](Print::Settings const& settings) -> Vec<Gfx::Snapshot> {
-            return webview->print(settings) | Collect<Vec<Gfx::Snapshot>>();
-        }
-    );
+    (void)webview;
+    unreachable();
+    // return Print::printDialog(
+    //     [webview](Print::Settings const& settings) -> Vec<Gfx::Snapshot> {
+    //         return webview->print(settings) | Collect<Vec<Gfx::Snapshot>>();
+    //     }
+    // );
 }
 
 } // namespace Vaev::View

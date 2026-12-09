@@ -385,6 +385,29 @@ export bool matchPseudoClass(Dom::Element const& el, PseudoClass pseudoClass) {
             return _matchRequirableInput(el) and not el.hasAttribute(Html::REQUIRED_ATTR);
         return oneOf(el.qualifiedName, Html::SELECT_TAG, Html::TEXTAREA_TAG) and not el.hasAttribute(Html::REQUIRED_ATTR);
 
+    // https://drafts.csswg.org/css-page-3/#valdef-page-left
+    case PseudoClass::LEFT:
+        if (el.pageNumber == 0)
+            return false;
+
+        return el.pageNumber % 2 == 0;
+
+    // https://drafts.csswg.org/css-page-3/#valdef-page-right
+    case PseudoClass::RIGHT:
+        if (el.pageNumber == 0)
+            return false;
+
+        return el.pageNumber % 2 != 0;
+
+    // https://drafts.csswg.org/css-page-3/#valdef-page-first
+    case PseudoClass::FIRST:
+        return el.pageNumber == 1;
+
+    // https://drafts.csswg.org/css-page-3/#valdef-page-blank
+    case PseudoClass::BLANK:
+        // TOOD
+        return false;
+
     default:
         return false;
     }

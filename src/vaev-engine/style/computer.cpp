@@ -32,6 +32,14 @@ RelativeLengthContextData _initialFontMetrics(RegisteredPropertySet const& regis
 }
 
 export struct Computer {
+    enum struct _FeatureSet {
+        MPC = 1 << 0,
+        ANCESTOR_FILTER = 1 << 1,
+    };
+    using FeatureSet = Flags<_FeatureSet>;
+    using enum _FeatureSet;
+
+    FeatureSet features = {};
     Gc::Heap& _heap;
     DisplayArea _area;
     ViewerPrefs _prefs;
@@ -165,35 +173,6 @@ export struct Computer {
         }
 
         return currentCounters;
-    }
-
-    // MARK: Cascading ---------------------------------------------------------
-
-    void _evalRule(Rule const& rule, Page const& page, PageComputedValues& c) {
-        rule.visit(
-            [&](PageRule const& r) {
-                if (r.match(page))
-                    r.apply(_registeredPropertySet, c);
-            },
-            [&](MediaRule const& r) {
-                if (r.match(_media))
-                    for (auto const& subRule : r.rules)
-                        _evalRule(subRule, page, c);
-            },
-            [&](LayerBlockRule const& r) {
-                // FIXME: Page rules are applied in source order, ignoring layer order.
-                for (auto const& subRule : r.rules)
-                    _evalRule(subRule, page, c);
-            },
-            [&](SupportsRule const& r) {
-                if (r.match())
-                    for (auto const& subRule : r.rules)
-                        _evalRule(subRule, page, c);
-            },
-            [&](auto const&) {
-                // Ignore other rule types
-            }
-        );
     }
 
     // MARK: Computing ---------------------------------------------------------
@@ -368,9 +347,14 @@ export struct Computer {
 
     // https://drafts.csswg.org/css-cascade/#cascade-origin
     Rc<ComputedValues const> computeValues(ComputedValues const& parent, MatchSubject& subject) {
-        auto matchingRules = _ruleIndex.match(subject, _ancestorFilter);
+        auto matchingRules = [&] {
+            if (features.has(ANCESTOR_FILTER))
+                return _ruleIndex.match(subject, Some(_ancestorFilter));
+            else
+                return _ruleIndex.match(subject, NONE);
+        }();
 
-        bool cacheEligible = _mpc.eligible(subject);
+        bool cacheEligible = features.has(MPC) and _mpc.eligible(subject);
 
         CascadedValues cascadedValues;
 
@@ -460,21 +444,6 @@ export struct Computer {
         return values._inner;
     }
 
-    Rc<PageComputedValues> computeValues(ComputedValues const& parent, Page const& page) {
-        auto computed = makeRc<PageComputedValues>(_heap, parent);
-
-        for (auto const& sheet : _stylesheets.items)
-            for (auto const& rule : sheet->rules)
-                _evalRule(rule, page, *computed);
-
-        for (auto& area : computed->_areas) {
-            auto font = _lookupFontface(*area->computedValues());
-            area->_computedValues.expect("unstyled page area")->fontFace = font;
-        }
-
-        return computed;
-    }
-
     // MARK: Styling -----------------------------------------------------------
 
     void generatePseudoElement(ComputedValues const& parentComputedValues, MatchSubject& subject) {
@@ -510,14 +479,18 @@ export struct Computer {
             auto beforeSubject = subject.withPseudoElement(Dom::PseudoElement::BEFORE);
             generatePseudoElement(*computedValues, beforeSubject);
 
-            _ancestorFilter.push(subject);
+            if (features.has(ANCESTOR_FILTER))
+                _ancestorFilter.push(subject);
+
             for (auto child = subject.element->firstChild(); child; child = child->nextSibling()) {
                 if (auto childEl = child->as<Dom::Element>()) {
                     auto elementSubject = subject.withElement(*childEl);
                     styleElement(*computedValues, elementSubject);
                 }
             }
-            _ancestorFilter.pop();
+
+            if (features.has(ANCESTOR_FILTER))
+                _ancestorFilter.pop();
         }
     }
 
@@ -646,9 +619,7 @@ export struct Computer {
                     for (auto const& subRule : r.rules)
                         _addRuleToLookup(&subRule, layer);
             },
-            [&](auto const&) {
-                // Ignore other rule types
-            }
+            [&](auto const&) {}
         );
     }
 };

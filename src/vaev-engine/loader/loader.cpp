@@ -134,6 +134,111 @@ Async::Task<Gc::Ref<Dom::Document>> _loadDocumentAsync(Gc::Heap& heap, Ref::Url 
 
 Async::Task<Gfx::Snapshot> _fetchImageContentAsync(Http::Client& client, Ref::Url url, Async::CancellationToken ct);
 
+Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule) {
+    return rule.visit(
+        [&](Style::PageRule const& pageRule) -> Opt<Style::Rule> {
+            Style::StyleRule pageStyleRule;
+
+            logInfo("{}", pageRule.selectors);
+
+            for (auto const& pageSelector : pageRule.selectors) {
+                Vec<Style::SubclassSelector> subclasses;
+                for (auto const& pseudoPage : pageSelector.pseudoPages) {
+                    subclasses.pushBack(pseudoPage);
+                }
+
+                // TODO: Support for page name
+                pageStyleRule.selectors.pushBack(Style::ComplexSelector{
+                    .rhs = Style::ComplexSelectorUnit{
+                        .selector = Some(Style::CompoundSelector{
+                            .type = Some(Style::TypeSelector{
+                                .qualifiedName = Style::QualifiedNameSelector{
+                                    NonStandard::NAMESPACE,
+                                    NonStandard::PAGE_TAG.name,
+                                },
+                            }),
+                            .subclasses = std::move(subclasses),
+                        }),
+                    },
+                });
+            }
+
+            pageStyleRule.declarations.pushBack(pageRule.declarations);
+
+            Opt<Rc<Style::SelectorList>> parent = NONE;
+
+            for (auto const& marginRule : pageRule.margins) {
+                if (isEmpty(marginRule.declarations))
+                    continue;
+
+                if (not parent)
+                    parent = Some(makeRc<Style::SelectorList>(pageStyleRule.selectors));
+
+                Style::StyleRule marginStyleRule;
+
+                marginStyleRule.selectors.pushBack(Style::ComplexSelector{
+                    .rhs = Style::ComplexSelectorUnit{
+                        .selector = Some(Style::CompoundSelector{
+                            .subclasses = {
+                                Style::NestingSelector{
+                                    .parent = parent,
+                                },
+                            },
+                        }),
+                        .pseudo = {
+                            Style::PseudoCompoundSelector{.pseudoElement = Style::PseudoElementSelector{Style::pageAreaPseudoElement(marginRule.area)}},
+                        },
+                    },
+                });
+
+                marginStyleRule.declarations = marginRule.declarations;
+
+                pageStyleRule.rules.pushBack(std::move(marginStyleRule));
+            }
+
+            return Some(std::move(pageStyleRule));
+        },
+        [&](Style::MediaRule const& mediaRule) -> Opt<Style::Rule> {
+            Style::MediaRule res = {
+                .media = mediaRule.media,
+                .rules = {},
+            };
+
+            for (auto const& childRule : mediaRule.rules) {
+                if (auto adapted = _adaptForPageTree(childRule))
+                    res.rules.pushBack(adapted.take());
+            }
+
+            if (isEmpty(res.rules)) {
+                return NONE;
+            }
+
+            return Some(std::move(res));
+        },
+        [&](Style::SupportsRule const& supportsRule) -> Opt<Style::Rule> {
+            Style::SupportsRule res = {
+                ._matched = supportsRule._matched,
+                .rules = {},
+            };
+
+            for (auto const& childRule : supportsRule.rules) {
+                if (auto adapted = _adaptForPageTree(childRule))
+                    res.rules.pushBack(adapted.take());
+            }
+
+            if (isEmpty(res.rules)) {
+                return NONE;
+            }
+
+            return Some(std::move(res));
+        },
+        [&](auto const&) -> Opt<Style::Rule> {
+            // TODO
+            return NONE;
+        }
+    );
+}
+
 export struct ResourceLoader {
     Rc<Http::Client> _client;
     Map<Ref::Url, Rc<Style::StyleSheet>> _stylesheets;
@@ -170,8 +275,15 @@ export struct ResourceLoader {
             render.render(Sys::err(), diags);
         }
 
+        for (auto const& rule : stylesheet.rules) {
+            if (auto adapted = _adaptForPageTree(rule)) {
+                document.pageContext.styleSheet()->add(adapted.take());
+            }
+        }
+
         auto sheet = makeRc<Style::StyleSheet>(std::move(stylesheet));
         _stylesheets.put(url, sheet);
+
         co_return Ok(sheet);
     }
 
@@ -236,10 +348,18 @@ Async::Task<> _fetchResourcesAsync(ResourceLoader& loader, Dom::Document& docume
         Io::SScan textScan{text};
         Diag::Collector diags;
         auto sheet = Style::StyleSheet::parse(document.registeredPropertySet, textScan, diags, node->baseURI());
+
         if (diags.any()) {
             Diag::SimpleRenderer render{Io::format("{}:<style>", node->baseURI())};
             render.render(Sys::err(), diags);
         }
+
+        for (auto const& rule : sheet.rules) {
+            if (auto adapted = _adaptForPageTree(rule)) {
+                document.pageContext.styleSheet()->add(adapted.take());
+            }
+        }
+
         document.styleSheets->add(std::move(sheet));
     } else if (el and el->qualifiedName == Html::LINK_TAG) {
         auto rel = el->getAttribute(Html::REL_ATTR);

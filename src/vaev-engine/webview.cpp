@@ -25,7 +25,6 @@ static auto dumpFragments = Debug::Flag::debug("web-fragments"s, "Dump the const
 static auto dumpStacking = Debug::Flag::debug("web-stacking"s, "Dump the stacking context tree"s);
 
 export struct RenderResult {
-    Rc<Layout::Box> root;
     Rc<Layout::Fragment> fragments;
     Rc<Paint::StackingContext> stacking;
 };
@@ -37,7 +36,9 @@ export struct WebView {
     Style::ViewerPrefs _prefs = {};
 
     Gc::Ptr<Dom::Document> _document = nullptr;
-    Opt<RenderResult> _render = NONE;
+
+    Opt<Rc<Layout::Box>> _boxTree = NONE;
+    Vec<RenderResult> _renderResults;
     Style::CounterSet _initialCounterSet = {};
 
     WebView(Rc<Loader::ResourceLoader> loader)
@@ -77,6 +78,10 @@ export struct WebView {
                     _heap, *_loader, url, ct
                 )
             );
+
+            for (auto const& rule: _document->pageContext.styleSheet()->rules) {
+                logInfo("Generated rule:\n{}", Style::serialize(rule));
+            }
         } else if (intent == Ref::Uti::PUBLIC_MODIFY) {
             _document = co_trya$(Loader::viewSourceAsync(_heap, *_loader, url, ct));
         } else {
@@ -100,45 +105,94 @@ export struct WebView {
         return _document;
     }
 
-    RenderResult& ensureRender() {
-        if (_render)
-            return *_render;
+    MutSlice<RenderResult> ensureRender() {
+        if (!isEmpty(_renderResults))
+            return _renderResults;
 
         computeStyle();
+        _boxTree = Some(makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade())));
 
-        auto root = makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade()));
-        Layout::Fragmentainer fragmentainer;
+        // https://drafts.csswg.org/mediaqueries/#mf-overflow-block
+        // Media that match none or scroll are said to be continuous media,
+        // while those that match paged are said to be paged media
+        if (_area.overflowBlock != Keywords::PAGED) {
+            _document->pageContext.dom = nullptr;
 
-        auto viewport = Layout::resolve(_area.viewport);
-        auto layout = Layout::layoutRoot(
-            *root,
-            {
-                .fragmentainer = Some<Layout::Fragmentainer&>(fragmentainer),
-                .generateFragment = true,
-                .knownSize = {Some(viewport.width), NONE},
-                .availableSpace = {viewport.width, 0_au},
-                .containingBlock = viewport,
+            Layout::Fragmentainer fragmentainer;
+
+            auto viewport = Layout::resolve(_area.viewport);
+            auto layout = Layout::layoutRoot(
+                *_boxTree.expect(),
+                {
+                    .fragmentainer = Some(fragmentainer),
+                    .generateFragment = true,
+                    .knownSize = {Some(viewport.width), NONE},
+                    .availableSpace = {viewport.width, 0_au},
+                    .containingBlock = viewport,
+                }
+            );
+
+            auto stacking = Paint::StackingContext::establishStackingContext(layout.fragment.expect());
+
+            if (dumpFragments)
+                logDebugIf(dumpFragments, "fragments: {}", *layout.fragment);
+
+            if (dumpStacking)
+                logDebugIf(dumpStacking, "stacking: {}", stacking);
+
+            _renderResults.clear();
+            _renderResults.pushBack(RenderResult{
+                *layout.fragment,
+                stacking,
+            });
+        } else {
+            auto doc = _heap.alloc<Dom::DocumentFragment>();
+
+            Style::StyleSheetList stylesheets;
+
+            Style::Computer computer{
+                {},
+                _heap,
+                _area,
+                _prefs,
+                _document->registeredPropertySet,
+                _document->pageContext._styleSheets,
+                _document->fontDatabase,
+            };
+            computer.build();
+
+            usize pageNumber = 1;
+            for (;;) {
+                auto pageEl = _heap.alloc<Dom::Element>(NonStandard::PAGE_TAG);
+                pageEl->pageNumber = pageNumber++;
+
+                doc->appendChild(pageEl);
+
+                auto pageSubject = Style::MatchSubject{pageEl};
+                auto pageStyle = computer.computeValues(*_document->documentElement()->computedValues(), pageSubject);
+                pageEl->_computedValues = Some(pageStyle);
+
+                for (usize i = 0; i < enumLen<Style::PageArea>(); i++) {
+                    auto marginSubject = pageSubject.withPseudoElement(Style::pageAreaPseudoElement(static_cast<Style::PageArea>(i)));
+                    computer.generatePseudoElement(*pageEl->computedValues(), marginSubject);
+                }
+
+                // TODO
+                break;
             }
-        );
 
-        auto stacking = Paint::StackingContext::establishStackingContext(layout.fragment.expect());
+            for (auto page : doc->iterChildrenOfType<Dom::Element>()) {
+                auto pageBoxTree = Layout::buildElement(page);
+            }
+            _document->pageContext.dom = doc;
+        }
 
-        if (dumpFragments)
-            logDebugIf(dumpFragments, "fragments: {}", *layout.fragment);
-
-        if (dumpStacking)
-            logDebugIf(dumpStacking, "stacking: {}", stacking);
-
-        _render = Some(RenderResult{
-            root,
-            *layout.fragment,
-            stacking,
-        });
-        return *_render;
+        return _renderResults;
     }
 
     void computeStyle() {
         Style::Computer computer{
+            {Style::Computer::MPC, Style::Computer::ANCESTOR_FILTER},
             _heap,
             _area,
             _prefs,
@@ -151,45 +205,45 @@ export struct WebView {
     }
 
     void invalidateRender() {
-        _render = NONE;
+        _renderResults.clear();
     }
 
     Layout::RectAu scrollableOverflow() {
-        return ensureRender().stacking->scrollableOverflow();
+        return ensureRender()[0].stacking->scrollableOverflow();
     }
 
-    Layout::RectAu borderBox() {
-        return ensureRender().fragments->borderBox();
+    Layout::RectAu borderBox(usize index = 0) {
+        return ensureRender()[index].fragments->borderBox();
     }
 
-    Gfx::Snapshot snapshot() {
+    Gfx::Snapshot snapshot(usize index = 0) {
         Gfx::Snapshot::Recorder snapshot{_area.deviceSize().ceili()};
-        ensureRender().stacking->paintRoot(snapshot);
+        ensureRender()[index].stacking->paintRoot(snapshot);
         return snapshot.finalize();
     }
 
-    Rc<Gfx::Image> rasterize() {
+    Rc<Gfx::Image> rasterize(usize index = 0) {
         auto image = Gfx::Image::alloc(_area.deviceSize().ceili());
         Gfx::CpuCanvas canvas;
         canvas.begin(image->mutPixels());
-        ensureRender().stacking->paintRoot(canvas);
+        ensureRender()[index].stacking->paintRoot(canvas);
         canvas.end();
         return image;
     }
 
-    Rc<Layout::Fragment> hittest(Math::Vec2f at) {
-        auto stacking = ensureRender().stacking;
+    Rc<Layout::Fragment> hittest(Math::Vec2f at, usize index = 0) {
+        auto stacking = ensureRender()[index].stacking;
         return stacking->hitest(at, {}).unwrapOr(stacking->fragment);
     }
 
-    void paint(Gfx::Canvas& canvas) {
-        ensureRender().stacking->paintRoot(canvas);
+    void paint(Gfx::Canvas& canvas, usize index = 0) {
+        ensureRender()[index].stacking->paintRoot(canvas);
     }
 
-    [[clang::coro_wrapper]]
-    Yield<Gfx::Snapshot> print(Print::Settings const& settings, Opt<Driver::PageDecorator&> decorator = NONE) const {
-        return Driver::print(_heap, _document.upgrade(), settings, _prefs, decorator);
-    }
+    // [[clang::coro_wrapper]]
+    // Yield<Gfx::Snapshot> print(Print::Settings const& settings, Opt<Driver::PageDecorator&> decorator = NONE) const {
+    //     return Driver::print(_heap, _document.upgrade(), settings, _prefs, decorator);
+    // }
 };
 
 } // namespace Vaev

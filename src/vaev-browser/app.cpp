@@ -246,17 +246,20 @@ Ui::Child _printPaper(State const& s, Gfx::Snapshot page) {
 }
 
 Ui::Child _printPreview(State const& s) {
-    Ui::Children pages;
-    for (auto snapshot : s.webview->print(s.inspect.settings)) {
-        pages.pushBack(_printPaper(s, snapshot));
-    }
-    return Ui::vflow(
-               8_au,
-               Math::Align::CENTER,
-               std::move(pages)
-           ) |
-           Ui::insets(32_au) |
-           Ui::vscroll();
+    (void)s;
+    unreachable();
+    //
+    // Ui::Children pages;
+    // for (auto snapshot : s.webview->print(s.inspect.settings)) {
+    //     pages.pushBack(_printPaper(s, snapshot));
+    // }
+    // return Ui::vflow(
+    //            8_au,
+    //            Math::Align::CENTER,
+    //            std::move(pages)
+    //        ) |
+    //        Ui::insets(32_au) |
+    //        Ui::vscroll();
 }
 
 Ui::Child appDocument(State const& s) {
