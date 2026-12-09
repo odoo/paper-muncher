@@ -110,6 +110,7 @@ export struct WebView {
             return _renderResults;
 
         computeStyle();
+        _boxTree = Some(makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade())));
 
         // https://drafts.csswg.org/mediaqueries/#mf-overflow-block
         // Media that match none or scroll are said to be continuous media,
@@ -117,12 +118,11 @@ export struct WebView {
         if (_area.overflowBlock != Keywords::PAGED) {
             _document->pageContext.dom = nullptr;
 
-            auto root = makeRc<Layout::Box>(Layout::buildDocument(_document.upgrade()));
             Layout::Fragmentainer fragmentainer;
 
             auto viewport = Layout::resolve(_area.viewport);
             auto layout = Layout::layoutRoot(
-                *root,
+                *_boxTree.expect(),
                 {
                     .fragmentainer = Some(fragmentainer),
                     .generateFragment = true,
@@ -140,15 +140,13 @@ export struct WebView {
             if (dumpStacking)
                 logDebugIf(dumpStacking, "stacking: {}", stacking);
 
-            _boxTree = Some(root);
-
             _renderResults.clear();
             _renderResults.pushBack(RenderResult{
                 *layout.fragment,
                 stacking,
             });
         } else {
-            auto pageList = _heap.alloc<Dom::Element>(NonStandard::PAGELIST_TAG);
+            auto doc = _heap.alloc<Dom::DocumentFragment>();
 
             Style::StyleSheetList stylesheets;
 
@@ -168,18 +166,25 @@ export struct WebView {
                 auto pageEl = _heap.alloc<Dom::Element>(NonStandard::PAGE_TAG);
                 pageEl->pageNumber = pageNumber++;
 
-                pageList->appendChild(pageEl);
+                doc->appendChild(pageEl);
 
-                // https://drafts.csswg.org/css-page-3/#page-properties
-                // The page context inherits from the root element
-                auto subject = Style::MatchSubject{pageEl};
-                computer.styleElement(*_document->documentElement()->computedValues(), subject);
+                auto pageSubject = Style::MatchSubject{pageEl};
+                auto pageStyle = computer.computeValues(*_document->documentElement()->computedValues(), pageSubject);
+                pageEl->_computedValues = Some(pageStyle);
+
+                for (usize i = 0; i < enumLen<Style::PageArea>(); i++) {
+                    auto marginSubject = pageSubject.withPseudoElement(Style::pageAreaPseudoElement(static_cast<Style::PageArea>(i)));
+                    computer.generatePseudoElement(*pageEl->computedValues(), marginSubject);
+                }
 
                 // TODO
                 break;
             }
 
-            _document->pageContext.dom = pageList;
+            for (auto page : doc->iterChildrenOfType<Dom::Element>()) {
+                auto pageBoxTree = Layout::buildElement(page);
+            }
+            _document->pageContext.dom = doc;
         }
 
         return _renderResults;

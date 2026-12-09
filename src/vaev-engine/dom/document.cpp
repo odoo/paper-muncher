@@ -13,6 +13,19 @@ import :style.stylesheet;
 
 namespace Vaev::Dom {
 
+// https://dom.spec.whatwg.org/#interface-documentfragment
+export struct DocumentFragment : Node {
+    static constexpr auto TYPE = NodeType::DOCUMENT_FRAGMENT;
+
+    NodeType nodeType() const override {
+        return TYPE;
+    }
+
+    bool is(Meta::Id id) const override {
+        return id == Meta::idOf<DocumentFragment>() or PlatformObject::is(id);
+    }
+};
+
 export enum struct QuirkMode {
     NO,
     LIMITED,
@@ -50,7 +63,7 @@ export struct Document : Node {
     struct PageContext {
         Style::StyleSheetList _styleSheets = {};
         // Syntetic DOM fragment that reflects the current page structure if any.
-        Gc::Ptr<Element> dom = nullptr;
+        Gc::Ptr<DocumentFragment> dom = nullptr;
 
         PageContext() {
             _styleSheets.add(Style::StyleSheet{});
@@ -60,6 +73,7 @@ export struct Document : Node {
             return _styleSheets.items[0];
         }
     };
+
     PageContext pageContext;
 
     static Gc::Ref<Document> create(Gc::Heap& heap, Ref::Url url, DocumentKind kind, Ref::Uti contentType) {

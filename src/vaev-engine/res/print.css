@@ -13,19 +13,16 @@
     @top-left {
         text-align: left;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @top-center {
         text-align: center;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @top-right {
         text-align: right;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @top-right-corner {
@@ -37,39 +34,33 @@
     @left-top {
         text-align: center;
         vertical-align: top;
-        flex-grow: 1;
     }
 
 
     @left-middle {
         text-align: center;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @left-bottom {
         text-align: center;
         vertical-align: bottom;
-        flex-grow: 1;
     }
 
     /* MARK: Right ---------------------------------------------------------- */
     @right-top {
         text-align: center;
         vertical-align: top;
-        flex-grow: 1;
     }
 
     @right-middle {
         text-align: center;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @right-bottom {
         text-align: center;
         vertical-align: bottom;
-        flex-grow: 1;
     }
 
     /* MARK: Bottom --------------------------------------------------------- */
@@ -82,19 +73,16 @@
     @bottom-left {
         text-align: left;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @bottom-center {
         text-align: center;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @bottom-right {
         text-align: right;
         vertical-align: middle;
-        flex-grow: 1;
     }
 
     @bottom-right-corner {
