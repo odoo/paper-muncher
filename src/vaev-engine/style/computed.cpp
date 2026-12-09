@@ -145,6 +145,10 @@ export struct ComputedValues {
         Overflow y = Keywords::VISIBLE;
     };
 
+    struct Page {
+        Union<Pair<Px>, Keywords::Auto> size = Keywords::AUTO;
+    };
+
     Cow<Gaps> gaps;
     Cow<Backgrounds> backgrounds;
     Cow<Borders> borders;
@@ -166,6 +170,7 @@ export struct ComputedValues {
     Cow<Counters> counters;
     Cow<List> list;
     Cow<Columns> column;
+    Cow<Page> page;
 
     Cow<Map<Symbol, Css::Content>> customProps;
     Rc<Gfx::Fontface> fontFace = Gfx::Fontface::fallback();

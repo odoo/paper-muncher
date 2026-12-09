@@ -19,6 +19,7 @@ import :style.props.multicol;
 import :style.props.outline;
 import :style.props.overflow;
 import :style.props.padding;
+import :style.props.page;
 import :style.props.positioned;
 import :style.props.sizing;
 import :style.props.svg;
@@ -288,6 +289,9 @@ export RegisteredPropertySet const& defaultRegistry() {
         registry.registerProperty<ColumnHeightProperty>();
         registry.registerProperty<ColumnCountProperty>();
         registry.registerProperty<ColumnsProperty>();
+
+        // Page
+        registry.registerProperty<SizeProperty>();
 
         return registry;
     }();

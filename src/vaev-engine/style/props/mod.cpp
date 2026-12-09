@@ -15,6 +15,7 @@ export import :style.props.multicol;
 export import :style.props.outline;
 export import :style.props.overflow;
 export import :style.props.padding;
+export import :style.props.page;
 export import :style.props.positioned;
 export import :style.props.registry;
 export import :style.props.sizing;

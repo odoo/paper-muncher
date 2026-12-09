@@ -72,6 +72,26 @@ struct ValueComputer<Vec<T>> {
     }
 };
 
+// MARK: Pair ------------------------------------------------------------------
+
+export template <typename T>
+struct ValueComputer<Pair<T>> {
+    static auto compute(Pair<T> const& value, auto const& ctx) -> Pair<decltype(computeValue(value.v0, ctx))> {
+        return {
+            computeValue(value.v0, ctx),
+            computeValue(value.v1, ctx),
+        };
+    }
+
+    template <typename C>
+    static Pair<T> specify(Pair<C> const& value) {
+        return {
+            specifyValue<T>(value.v0),
+            specifyValue<T>(value.v1),
+        };
+    }
+};
+
 // MARK: Insets ----------------------------------------------------------------
 
 export template <typename T>
