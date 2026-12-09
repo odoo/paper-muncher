@@ -32,12 +32,13 @@ export using Content = Union<
     SvgShapeElement,
     Style::SvgViewBox>;
 
-struct Box : Meta::NoCopy {
-    Rc<Style::ComputedValues const> style;
+export struct Box : Meta::NoCopy {
+    Rc<Style::ComputedValues> style;
     Content content = NONE;
     Vec<Box> _children;
     Opt<Rc<FormatingContext>> formatingContext = NONE;
     Opt<Dom::OriginatingElement> origin;
+    bool establishesFc = false;
 
     // For element()'s content
     bool forceStaticPosition = false;
@@ -48,11 +49,11 @@ struct Box : Meta::NoCopy {
         return Box(inlineBox.style, prose, inlineBox.origin);
     }
 
-    Box(Rc<Style::ComputedValues const> style, Opt<Dom::OriginatingElement> og)
-        : style{std::move(style)}, origin{og} {}
+    Box(Rc<Style::ComputedValues const> style, Opt<Dom::OriginatingElement> og, bool establishesFc = false)
+        : style{std::move(style)}, origin{og}, establishesFc{establishesFc} {}
 
-    Box(Rc<Style::ComputedValues const> style, Content content, Opt<Dom::OriginatingElement> og)
-        : style{std::move(style)}, content{std::move(content)}, origin{og} {}
+    Box(Rc<Style::ComputedValues const> style, Content content, Opt<Dom::OriginatingElement> og, bool establishesFc = false)
+        : style{std::move(style)}, content{std::move(content)}, origin{og}, establishesFc{establishesFc} {}
 
     Slice<Box> children() const {
         return _children;
