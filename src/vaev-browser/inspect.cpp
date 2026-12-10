@@ -1,3 +1,7 @@
+module;
+
+#include <karm/macros>
+
 export module Vaev.Browser:inspect;
 
 import Karm.Core;
@@ -35,6 +39,106 @@ export enum struct InspectStyleTab {
     _LEN,
 };
 
+export struct InspectorNode : Union<Gc::Ref<Dom::Node>, Gc::Ref<Dom::PseudoElement>> {
+    using Union::Union;
+
+    template <Meta::Derive<Dom::Node> T>
+    Gc::Ptr<T> asDomNode() const {
+        return visit(
+            [](Gc::Ref<Dom::Node> domNode) -> Gc::Ptr<T> {
+                return domNode->as<T>();
+            },
+            [](Gc::Ref<Dom::PseudoElement>) -> Gc::Ptr<T> {
+                return nullptr;
+            }
+        );
+    }
+
+    Gc::Ptr<Dom::PseudoElement> asPseudoElement() const {
+        return visit(
+            [](Gc::Ref<Dom::Node>) -> Gc::Ptr<Dom::PseudoElement> {
+                return nullptr;
+            },
+            [](Gc::Ref<Dom::PseudoElement> pseudo) -> Gc::Ptr<Dom::PseudoElement> {
+                return pseudo;
+            }
+        );
+    };
+
+    Opt<InspectorNode> parentNode() const {
+        return visit(
+            [](Gc::Ref<Dom::Node> domNode) -> Opt<InspectorNode> {
+                if (not domNode->parentNode())
+                    return NONE;
+                return Some(InspectorNode{domNode->parentNode().upgrade()});
+            },
+            [](Gc::Ref<Dom::PseudoElement> pseudo) -> Opt<InspectorNode> {
+                // TODO: Tree of pseudo elements
+                if (not pseudo->parent)
+                    return NONE;
+                return Some(InspectorNode{Gc::Ref<Dom::Node>{pseudo->parent.upgrade()}});
+            }
+        );
+    }
+
+    bool hasChildren() const {
+        return visit(
+            [](Gc::Ref<Dom::Node> domNode) {
+                if (auto el = domNode->as<Dom::Element>(); el and el->_pseudoElements.len())
+                    return true;
+
+                return domNode->hasChildren();
+            },
+            [](Gc::Ref<Dom::PseudoElement> pseudo) {
+                return pseudo->hasChildren();
+            }
+        );
+    }
+
+    Opt<Dom::OriginatingElement> originatingElement() const {
+        return visit(
+            [](Gc::Ref<Dom::Node> domNode) -> Opt<Dom::OriginatingElement> {
+                if (auto const el = domNode->as<Dom::Element>()) {
+                    return Some(Dom::OriginatingElement{el.upgrade()});
+                }
+
+                return NONE;
+            },
+            [](Gc::Ref<Dom::PseudoElement> pseudo) -> Opt<Dom::OriginatingElement> {
+                return Some(Dom::OriginatingElement{pseudo});
+            }
+        );
+    }
+
+    Vec<InspectorNode> children() const {
+        Vec<InspectorNode> res;
+
+        visit(
+            [&](Gc::Ref<Dom::Node> domNode) {
+                if (auto const el = domNode->as<Dom::Element>()) {
+                    for (auto pseudo : el->_pseudoElements.iterValue()) {
+                        res.pushBack(pseudo);
+                    }
+                }
+                stableSort(res, [](InspectorNode a, InspectorNode b) {
+                    return a.asPseudoElement()->type <=> b.asPseudoElement()->type;
+                });
+
+                for (auto child = domNode->firstChild(); child; child = child->nextSibling()) {
+                    res.pushBack(child.upgrade());
+                }
+            },
+            [&](Gc::Ref<Dom::PseudoElement> pseudo) {
+                for (auto child = pseudo->firstChild(); child; child = child->nextSibling()) {
+                    res.pushBack(child.upgrade());
+                }
+            }
+        );
+
+        return res;
+    }
+};
+
 export struct InspectToggleVisible {};
 
 export struct InspectToggleWireframe {};
@@ -44,11 +148,11 @@ export struct InspectSelectFragment {
 };
 
 export struct InspectExpandNode {
-    Gc::Ref<Dom::Node> node;
+    InspectorNode node;
 };
 
 export struct InspectSelectNode {
-    Gc::Ref<Dom::Node> node;
+    InspectorNode node;
 };
 
 export struct InspectChangeFilter {
@@ -111,8 +215,8 @@ export struct InspectState {
     bool showAllProperties = false;
 
     String filter = ""s;
-    Set<Gc::Ref<Dom::Node>> expandedNodes = {};
-    Gc::Ptr<Dom::Node> selectedNode = nullptr;
+    Set<InspectorNode> expandedNodes = {};
+    Opt<InspectorNode> selectedNode = NONE;
     usize selectedFragmentIndex = 0;
 
     Opt<Style::ColorScheme> colorScheme;
@@ -141,12 +245,13 @@ export struct InspectState {
                     expandedNodes.add(a.node);
             },
             [&](InspectSelectNode const& a) {
-                if (a.node->hasChildren())
+                if (a.node.hasChildren())
                     expandedNodes.add(a.node);
-                selectedNode = a.node;
+                selectedNode = Some(a.node);
                 selectedFragmentIndex = 0;
+
                 for (auto current = selectedNode->parentNode(); current; current = current->parentNode()) {
-                    expandedNodes.add(Gc::Ref{*current});
+                    expandedNodes.add(*current);
                 }
             },
             [&](InspectChangeFilter const& a) {
@@ -279,20 +384,20 @@ Str displayToBadge(Style::Display d) {
         return "";
 }
 
-Opt<Ui::Child> itemHeader(Gc::Ref<Dom::Node> n, Ui::Action<InspectAction> a, bool expanded) {
-    if (n->is<Dom::Document>()) {
+Opt<Ui::Child> itemHeader(InspectorNode n, Ui::Action<InspectAction> a, bool expanded) {
+    if (n.asDomNode<Dom::Document>()) {
         return Some(Ui::codeMedium("#document"));
-    } else if (n->is<Dom::DocumentType>()) {
+    } else if (n.asDomNode<Dom::DocumentType>()) {
         return Some(Ui::codeMedium("#document-type"));
-    } else if (n->is<Dom::DocumentFragment>()) {
+    } else if (n.asDomNode<Dom::DocumentFragment>()) {
         return Some(Ui::codeMedium("<>"));
-    } else if (auto tx = n->as<Dom::Text>()) {
+    } else if (auto tx = n.asDomNode<Dom::Text>()) {
         auto data = tx->data();
         if (Re::match(Re::zeroOrMore(Re::space()), data) == Match::YES)
             return NONE;
         return Some(Ui::codeMedium(Ui::GRAY300, "{}", data));
-    } else if (auto el = n->as<Dom::Element>()) {
-        if (not el->hasChildren())
+    } else if (auto el = n.asDomNode<Dom::Element>()) {
+        if (not n.hasChildren())
             return Some(elementStartTag(*el, false));
 
         auto displayBagde = displayToBadge(el->computedValues()->display);
@@ -311,16 +416,18 @@ Opt<Ui::Child> itemHeader(Gc::Ref<Dom::Node> n, Ui::Action<InspectAction> a, boo
                 Kr::badge(Ui::GRAY500, displayBagde) | Ui::cond(displayBagde != "")
             )
         );
-    } else if (auto comment = n->as<Dom::Comment>()) {
+    } else if (auto comment = n.asDomNode<Dom::Comment>()) {
         return Some(Ui::codeMedium(Gfx::GREEN, "<!-- {} -->", comment->data()));
+    } else if (auto pseudo = n.asPseudoElement()) {
+        return Some(Ui::codeSmall(Gfx::PINK, "{}", pseudo->type.str()));
     } else {
         unreachable();
     }
 }
 
-Ui::Child itemFooter(Gc::Ref<Dom::Node> n, isize ident) {
-    if (auto el = n->as<Dom::Element>())
-        return Ui::hflow(n->countChildren() ? guide() : Ui::empty(), elementEndTag(*el)) | idented(ident);
+Ui::Child itemFooter(InspectorNode n, isize ident) {
+    if (auto el = n.asDomNode<Dom::Element>())
+        return Ui::hflow(el->countChildren() ? guide() : Ui::empty(), elementEndTag(*el)) | idented(ident);
     return Ui::empty();
 }
 
@@ -341,7 +448,7 @@ Ui::ButtonStyle selected() {
     };
 }
 
-Opt<Ui::Child> item(Gc::Ref<Dom::Node> n, InspectState const& s, Ui::Action<InspectAction> a, bool expanded, isize ident) {
+Opt<Ui::Child> item(InspectorNode n, InspectState const& s, Ui::Action<InspectAction> a, bool expanded, isize ident) {
     auto style = s.selectedNode == n ? selected() : Ui::ButtonStyle::subtle().withRadii(0);
     auto header = itemHeader(n, a, expanded);
     if (not header)
@@ -357,16 +464,16 @@ Opt<Ui::Child> item(Gc::Ref<Dom::Node> n, InspectState const& s, Ui::Action<Insp
     );
 }
 
-Opt<Ui::Child> node(Gc::Ref<Dom::Node> n, InspectState const& s, Ui::Action<InspectAction> a, isize ident = 0) {
-    bool expanded = n->is<Dom::Document>() or n->is<Dom::DocumentFragment>() or s.expandedNodes.contains(n);
+Opt<Ui::Child> node(InspectorNode n, InspectState const& s, Ui::Action<InspectAction> a, isize ident = 0) {
+    bool expanded = n.asDomNode<Dom::Document>() or n.asDomNode<Dom::DocumentFragment>() or s.expandedNodes.contains(n);
     auto i = item(n, s, a, expanded, ident);
     if (not i)
         return NONE;
 
     Ui::Children children{i.expect()};
     if (expanded) {
-        for (auto child = n->firstChild(); child; child = child->nextSibling()) {
-            if (auto const& [item] = node(child.upgrade(), s, a, n->is<Dom::Document>() ? 0 : ident + 1))
+        for (auto const& child : n.children()) {
+            if (auto const& [item] = node(child, s, a, n.asDomNode<Dom::Document>() ? 0 : ident + 1))
                 children.pushBack(item);
         }
         children.pushBack(itemFooter(n, ident));
@@ -431,8 +538,8 @@ Ui::Child inspectStyleTabCascaded(InspectState const& s) {
 Ui::Child inspectStyleTabComputed(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
     auto content = noNodeSelected();
 
-    if (s.selectedNode)
-        if (auto const el = s.selectedNode->as<Dom::Element>()) {
+    if (auto const& [selected] = s.selectedNode) {
+        if (auto const& [el] = selected.originatingElement()) {
             Ui::Children children;
 
             for (auto const& [name, registration] : webview->document()->registeredPropertySet.registrations().iterItems()) {
@@ -442,7 +549,7 @@ Ui::Child inspectStyleTabComputed(Rc<WebView> webview, InspectState const& s, Ui
                 if (s.filter and startWith(name.str(), s.filter) == Match::NO)
                     continue;
 
-                auto property = registration->load(*el->computedValues());
+                auto property = registration->load(*el.computedValues());
                 if (property->isExpandableProperty())
                     continue;
 
@@ -489,6 +596,7 @@ Ui::Child inspectStyleTabComputed(Rc<WebView> webview, InspectState const& s, Ui
 
             content = Ui::vflow(children) | Ui::vhscroll();
         }
+    }
 
     auto filterInput = Kr::input(
         Mdi::FILTER,
@@ -581,11 +689,8 @@ Ui::Child inspectStyleFragment(Rc<WebView> webview, InspectState const& s, Ui::A
     auto content = noNodeSelected();
 
     if (s.selectedNode) {
-        // NOTE: Evil const_cast ahead, karm-ui enforce that the state should
-        //       be const, but there is no easy way of constructing a
-        //       OriginatingElement object from a const Dom::Element pointer.
-        if (auto element = const_cast<InspectState&>(s).selectedNode->as<Dom::Element>()) {
-            auto fragments = webview->ensureRender()[0].stacking->visibleFragmentsOf(element.upgrade()) | Collect<Vec<Rc<Layout::Fragment>>>();
+        if (auto const& [element] = s.selectedNode->originatingElement()) {
+            auto fragments = webview->ensureRender()[0].stacking->visibleFragmentsOf(element) | Collect<Vec<Rc<Layout::Fragment>>>();
             Ui::Children items =
                 iter(fragments) |
                 Selecti([&, send](auto f, auto i) {
@@ -677,7 +782,7 @@ Ui::Child inspectStyleTab(Rc<WebView> webview, InspectState const& s, Ui::Action
     );
 }
 
-Ui::Child inspectTree(Gc::Ref<Dom::Node> root, Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
+Ui::Child inspectTree(InspectorNode root, Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
     return Ui::vflow(
         node(root, s, send).expect() | Ui::vhscroll() | Kr::scaffoldContent() | Ui::grow(),
         inspectStyleTab(webview, s, send) | Kr::resizable(Kr::ResizeHandlePosition::TOP, {320_au}, NONE)
@@ -685,7 +790,7 @@ Ui::Child inspectTree(Gc::Ref<Dom::Node> root, Rc<WebView> webview, InspectState
 }
 
 Ui::Child inspectTabElement(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
-    return inspectTree(webview->document().upgrade(), webview, s, send);
+    return inspectTree(InspectorNode{Gc::Ref<Dom::Node>{webview->document().upgrade()}}, webview, s, send);
 }
 
 Ui::Child noPageTree(InspectState const& s, Ui::Action<InspectAction> send) {
@@ -712,7 +817,7 @@ Ui::Child inspectTabPages(Rc<WebView> webview, InspectState const& s, Ui::Action
     if (not s.paginated or not pageTree)
         return noPageTree(s, send);
 
-    return inspectTree(pageTree.upgrade(), webview, s, send);
+    return inspectTree(InspectorNode{Gc::Ref<Dom::Node>{pageTree.upgrade()}}, webview, s, send);
 }
 
 Ui::Child _paperSelect(InspectState const& s, Ui::Action<InspectAction> send) {

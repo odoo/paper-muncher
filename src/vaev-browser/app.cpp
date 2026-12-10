@@ -190,8 +190,7 @@ Ui::Child alert(State const& s, String title, String body) {
 
 Opt<Dom::OriginatingElement> _selectedElement(State const& s) {
     if (s.inspect.selectedNode)
-        if (auto it = s.inspect.selectedNode->as<Dom::Element>())
-            return Some(Dom::OriginatingElement{Gc::Ref(*const_cast<Dom::Element*>(it.upgrade()._ptr))});
+        return s.inspect.selectedNode->originatingElement();
     return NONE;
 }
 
