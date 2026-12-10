@@ -298,7 +298,7 @@ export struct Element : Node {
 export struct OriginatingElement : Union<Gc::Ref<Element>, Gc::Ref<PseudoElement>> {
     using Union::Union;
 
-    Rc<Style::ComputedValues const> computedValues() {
+    Rc<Style::ComputedValues const> computedValues() const {
         return visit([](auto& el) {
             return el->computedValues();
         });

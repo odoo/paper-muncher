@@ -194,8 +194,7 @@ Ui::Child webview(State const& s) {
 
     Opt<Dom::OriginatingElement> selected = NONE;
     if (s.inspect.selectedNode) {
-        if (auto it = s.inspect.selectedNode->as<Dom::Element>())
-            selected = Some(Dom::OriginatingElement{Gc::Ref(*const_cast<Dom::Element*>(it.upgrade()._ptr))});
+        selected = s.inspect.selectedNode->originatingElement();
     }
 
     return View::viewport(
