@@ -114,6 +114,14 @@ Ui::Task<Action> reduce(State& s, Action a) {
         },
         [&](InspectAction a) -> Ui::Task<Action> {
             s.inspect.apply(a);
+
+            if (s.inspect.paginated) {
+                auto prefs = Style::ViewerPrefs::forRender();
+                prefs.colorScheme = s.inspect.colorScheme.unwrapOr(Style::ColorScheme{Keywords::LIGHT});
+                s.webview->changeArea(Style::DisplayArea::forPrint(s.inspect.settings));
+                s.webview->changePrefs(prefs);
+            }
+
             return NONE;
         },
         [&](Navigate n) -> Ui::Task<Action> {

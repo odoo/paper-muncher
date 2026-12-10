@@ -359,11 +359,6 @@ export struct WebView {
     void paint(Gfx::Canvas& canvas, usize index = 0) {
         ensureRender()[index].stacking->paintRoot(canvas);
     }
-
-    // [[clang::coro_wrapper]]
-    // Yield<Gfx::Snapshot> print(Print::Settings const& settings, Opt<Driver::PageDecorator&> decorator = NONE) const {
-    //     return Driver::print(_heap, _document.upgrade(), settings, _prefs, decorator);
-    // }
 };
 
 } // namespace Vaev

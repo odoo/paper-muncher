@@ -9,6 +9,7 @@ import Karm.Ui;
 import Vaev.Engine;
 
 using namespace Karm;
+using namespace Karm::Math::Literals;
 
 namespace Vaev::View {
 
@@ -90,7 +91,7 @@ struct Viewport : Ui::View<Viewport> {
         View::layout(bound);
     }
 
-    Layout::Vec2Au size(Layout::Vec2Au size, Ui::Hint hint) override {
+    Math::Vec2Au size(Layout::Vec2Au size, Ui::Hint hint) override {
         if (hint == Ui::Hint::MAX)
             return size;
         return {};
@@ -99,6 +100,88 @@ struct Viewport : Ui::View<Viewport> {
 
 export Ui::Child viewport(Rc<WebView> webview, DispatchEvent dispatchEvent, ViewportProps props) {
     return makeRc<Viewport>(webview, dispatchEvent, props);
+}
+
+struct PageView : Ui::View<PageView> {
+    Rc<WebView> _webview;
+    DispatchEvent _dispatchEvent;
+    ViewportProps _props;
+    usize _index;
+
+    PageView(Rc<WebView> webview, DispatchEvent dispatchEvent, ViewportProps props, usize index)
+        : _webview(webview), _dispatchEvent(dispatchEvent), _props(props), _index(index) {}
+
+    void paint(Gfx::Canvas& g, Layout::RectAu) override {
+        auto& page = _webview->ensureRender()[_index];
+
+        g.push();
+        g.clip(bound().cast<f64>());
+        g.origin(bound().topStart().cast<f64>());
+        g.scale(_props.scale);
+
+        page.stacking->paintRoot(g);
+
+        if (_props.wireframe)
+            page.stacking->paintWireframe(g, {});
+
+        if (_props.selected)
+            page.stacking->paintOverlay(g, _props.selected.expect(), Math::Rectf{page.viewport.cast<f64>()});
+
+        g.pop();
+    }
+
+    void event(App::Event& event) override {
+        if (event.accepted())
+            return;
+
+        if (auto e = event.is<App::MouseEvent>()) {
+            if (e->type == App::MouseEvent::PRESS and
+                e->button == App::MouseButton::RIGHT and
+                bound().contains(e->pos.cast<Layout::Au>())) {
+                // Screen space -> page space.
+                auto mousePosition = e->pos.cast<Layout::Au>() - bound().topStart();
+                auto hit = _webview->hittest(mousePosition.cast<f64>() / _props.scale, _index);
+
+                Dom::MouseEvent domEvent{};
+                domEvent.type = Dom::EventType::CONTEXTMENU;
+                domEvent.target = hit->originatingElement().map(Dom::EventTarget::fromOriginatingElement);
+                domEvent.screen = e->pos - bound().topStart().cast<isize>();
+                _dispatchEvent(*this, domEvent);
+                event.accept();
+            }
+        }
+    }
+
+    Layout::Vec2Au size(Layout::Vec2Au, Ui::Hint) override {
+        auto viewport = _webview->ensureRender()[_index].viewport;
+        return {viewport.x * _props.scale, viewport.y * _props.scale};
+    }
+};
+
+export Ui::Child pageView(Rc<WebView> webview, usize index, DispatchEvent dispatchEvent, ViewportProps props) {
+    return makeRc<PageView>(webview, dispatchEvent, props, index);
+}
+
+export Ui::Child pagedViewport(Rc<WebView> webview, DispatchEvent dispatchEvent, ViewportProps props) {
+    Ui::Children pages;
+    for (usize i = 0; i < webview->ensureRender().len(); i++) {
+        pages.pushBack(
+            pageView(webview, i, dispatchEvent, props) |
+            Ui::box({
+                .borderWidth = 1,
+                .borderFill = Some(Ui::GRAY50.withOpacity(0.1)),
+                .backgroundFill = Some(Gfx::WHITE),
+            })
+        );
+    }
+
+    return Ui::vflow(
+               8_au,
+               Math::Align::CENTER,
+               std::move(pages)
+           ) |
+           Ui::insets(32_au) |
+           Ui::vscroll();
 }
 
 } // namespace Vaev::View

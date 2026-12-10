@@ -21,6 +21,7 @@ namespace Vaev::Browser {
 
 export enum struct InspectTab {
     ELEMENTS,
+    PAGES,
     MEDIA,
 
     _LEN,
@@ -283,6 +284,8 @@ Opt<Ui::Child> itemHeader(Gc::Ref<Dom::Node> n, Ui::Action<InspectAction> a, boo
         return Some(Ui::codeMedium("#document"));
     } else if (n->is<Dom::DocumentType>()) {
         return Some(Ui::codeMedium("#document-type"));
+    } else if (n->is<Dom::DocumentFragment>()) {
+        return Some(Ui::codeMedium("<>"));
     } else if (auto tx = n->as<Dom::Text>()) {
         auto data = tx->data();
         if (Re::match(Re::zeroOrMore(Re::space()), data) == Match::YES)
@@ -355,7 +358,7 @@ Opt<Ui::Child> item(Gc::Ref<Dom::Node> n, InspectState const& s, Ui::Action<Insp
 }
 
 Opt<Ui::Child> node(Gc::Ref<Dom::Node> n, InspectState const& s, Ui::Action<InspectAction> a, isize ident = 0) {
-    bool expanded = n->is<Dom::Document>() or s.expandedNodes.contains(n);
+    bool expanded = n->is<Dom::Document>() or n->is<Dom::DocumentFragment>() or s.expandedNodes.contains(n);
     auto i = item(n, s, a, expanded, ident);
     if (not i)
         return NONE;
@@ -674,12 +677,42 @@ Ui::Child inspectStyleTab(Rc<WebView> webview, InspectState const& s, Ui::Action
     );
 }
 
-Ui::Child inspectTabElement(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
-    auto document = webview->document().upgrade();
+Ui::Child inspectTree(Gc::Ref<Dom::Node> root, Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
     return Ui::vflow(
-        node(document, s, send).expect() | Ui::vhscroll() | Kr::scaffoldContent() | Ui::grow(),
+        node(root, s, send).expect() | Ui::vhscroll() | Kr::scaffoldContent() | Ui::grow(),
         inspectStyleTab(webview, s, send) | Kr::resizable(Kr::ResizeHandlePosition::TOP, {320_au}, NONE)
     );
+}
+
+Ui::Child inspectTabElement(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
+    return inspectTree(webview->document().upgrade(), webview, s, send);
+}
+
+Ui::Child noPageTree(InspectState const& s, Ui::Action<InspectAction> send) {
+    return Kr::emptyContent({
+        Kr::emptyTitle(Mdi::PRINTER, "No page tree"s),
+        Kr::emptyBody("The page tree only exists when the document is laid out for paged media."s),
+        Kr::emptyFooter({
+            Ui::button(
+                Some(rbind(send, InspectTogglePaginated{})),
+                Ui::ButtonStyle::primary(),
+                "Switch to paged mode"
+            ) | Ui::cond(not s.paginated),
+        }),
+    });
+}
+
+Ui::Child inspectTabPages(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
+    auto document = webview->document().upgrade();
+
+    if (s.paginated)
+        webview->ensureRender();
+
+    auto pageTree = document->pageContext.dom;
+    if (not s.paginated or not pageTree)
+        return noPageTree(s, send);
+
+    return inspectTree(pageTree.upgrade(), webview, s, send);
 }
 
 Ui::Child _paperSelect(InspectState const& s, Ui::Action<InspectAction> send) {
@@ -796,6 +829,8 @@ Ui::Child inspectTabContent(Rc<WebView> webview, InspectState const& s, Ui::Acti
     switch (s.tab) {
     case InspectTab::ELEMENTS:
         return inspectTabElement(webview, s, send);
+    case InspectTab::PAGES:
+        return inspectTabPages(webview, s, send);
     case InspectTab::MEDIA:
         return inspectTabMedia(s, send);
     default:
@@ -812,6 +847,11 @@ export Ui::Child inspect(Rc<WebView> webview, InspectState const& s, Ui::Action<
                     s.tab == InspectTab::ELEMENTS,
                     rbind(send, InspectTab::ELEMENTS),
                     Kr::tabarItemLabel(Some(Mdi::CODE_TAGS), "Elements"s)
+                ),
+                Kr::tabbarItem(
+                    s.tab == InspectTab::PAGES,
+                    rbind(send, InspectTab::PAGES),
+                    Kr::tabarItemLabel(Some(Mdi::PRINTER), "Pages"s)
                 ),
                 Kr::tabbarItem(
                     s.tab == InspectTab::MEDIA,

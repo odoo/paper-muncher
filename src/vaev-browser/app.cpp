@@ -188,38 +188,49 @@ Ui::Child alert(State const& s, String title, String body) {
     });
 }
 
+Opt<Dom::OriginatingElement> _selectedElement(State const& s) {
+    if (s.inspect.selectedNode)
+        if (auto it = s.inspect.selectedNode->as<Dom::Element>())
+            return Some(Dom::OriginatingElement{Gc::Ref(*const_cast<Dom::Element*>(it.upgrade()._ptr))});
+    return NONE;
+}
+
+View::DispatchEvent _dispatchEvent(State const& s) {
+    return [&](Ui::Node& n, Dom::Event& domEvent) {
+        if (auto e = domEvent.as<Dom::MouseEvent>()) {
+            if (e->type == Dom::EventType::CONTEXTMENU)
+                Kr::showContextMenu(
+                    n,
+                    n.bound().topStart() + e->screen.cast<Math::Au>(),
+                    contextMenu(s, domEvent.target)
+                );
+        }
+    };
+}
+
+View::ViewportProps _viewportProps(State const& s) {
+    return {
+        .scale = s.inspect.settings.scale,
+        .prefersColorScheme = s.inspect.colorScheme,
+        .wireframe = s.inspect.wireframe,
+        .selected = _selectedElement(s),
+    };
+}
+
 Ui::Child webview(State const& s) {
     if (not s.loadingResult)
         return alert(s, "The page could not be loaded"s, Io::toStr(s.loadingResult));
 
-    Opt<Dom::OriginatingElement> selected = NONE;
-    if (s.inspect.selectedNode) {
-        if (auto it = s.inspect.selectedNode->as<Dom::Element>())
-            selected = Some(Dom::OriginatingElement{Gc::Ref(*const_cast<Dom::Element*>(it.upgrade()._ptr))});
-    }
-
-    return View::viewport(
-               s.webview,
-               [&](Ui::Node& n, Dom::Event& domEvent) {
-                   if (auto e = domEvent.as<Dom::MouseEvent>()) {
-                       if (e->type == Dom::EventType::CONTEXTMENU)
-                           Kr::showContextMenu(
-                               n,
-                               n.bound().topStart() + e->screen.cast<Layout::Au>(),
-                               contextMenu(s, domEvent.target)
-                           );
-                   }
-               },
-               {
-                   .scale = s.inspect.settings.scale,
-                   .prefersColorScheme = s.inspect.colorScheme,
-                   .wireframe = s.inspect.wireframe,
-                   .selected = selected,
-               }
-           ) |
+    return View::viewport(s.webview, _dispatchEvent(s), _viewportProps(s)) |
            Ui::box({
                .backgroundFill = Some(Gfx::WHITE),
            });
+}
+
+Ui::Child _pagedView(State const& s) {
+    if (not s.loadingResult)
+        return alert(s, "The page could not be loaded"s, Io::toStr(s.loadingResult));
+    return View::pagedViewport(s.webview, _dispatchEvent(s), _viewportProps(s));
 }
 
 Ui::Child _printPaper(State const& s, Gfx::Snapshot page) {
@@ -264,7 +275,7 @@ Ui::Child _printPreview(State const& s) {
 
 Ui::Child appDocument(State const& s) {
     if (s.inspect.paginated)
-        return _printPreview(s);
+        return _pagedView(s);
     else
         return webview(s);
 }

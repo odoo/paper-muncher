@@ -182,6 +182,8 @@ void QualifiedName::repr(Io::Emit& e) const {
         displayNamespace = "xml";
     } else if (ns == Xmlns::NAMESPACE) {
         displayNamespace = "xmlns";
+    } else if (ns == NonStandard::NAMESPACE) {
+        displayNamespace = "vaev";
     }
 
     e("{}:{}", displayNamespace, name);
