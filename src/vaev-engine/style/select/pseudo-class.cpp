@@ -387,21 +387,22 @@ export bool matchPseudoClass(Dom::Element const& el, PseudoClass pseudoClass) {
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-left
     case PseudoClass::VAEV_LEFT:
-        if (el.pageNumber == 0)
+        if (el.qualifiedName != NonStandard::PAGE_TAG)
             return false;
 
         return el.pageNumber % 2 == 0;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-right
     case PseudoClass::VAEV_RIGHT:
-        if (el.pageNumber == 0)
+        if (el.qualifiedName != NonStandard::PAGE_TAG)
             return false;
 
         return el.pageNumber % 2 != 0;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-first
     case PseudoClass::VAEV_FIRST:
-        return el.pageNumber == 1;
+        if (el.qualifiedName != NonStandard::PAGE_TAG)
+            return el.pageNumber == 1;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-blank
     case PseudoClass::VAEV_BLANK:
