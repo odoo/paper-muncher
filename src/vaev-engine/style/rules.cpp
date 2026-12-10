@@ -631,19 +631,19 @@ static Res<PageSelector> _parsePageSelector(Cursor<Css::Sst>& s) {
     while (s.skip(Css::Token::COLON)) {
         if (not s.ended() and s.peek() == Css::Token::IDENT) {
             if (s.peek() == Css::Token::ident("left")) {
-                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::LEFT});
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::VAEV_LEFT});
                 s.next();
                 continue;
             } else if (s.peek() == Css::Token::ident("right")) {
-                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::RIGHT});
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::VAEV_RIGHT});
                 s.next();
                 continue;
             } else if (s.peek() == Css::Token::ident("first")) {
-                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::FIRST});
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::VAEV_FIRST});
                 s.next();
                 continue;
             } else if (s.peek() == Css::Token::ident("blank")) {
-                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::BLANK});
+                res.pseudoPages.pushBack(PseudoClassSelector{PseudoClass::VAEV_BLANK});
                 s.next();
                 continue;
             }

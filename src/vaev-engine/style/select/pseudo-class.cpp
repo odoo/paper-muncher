@@ -386,25 +386,25 @@ export bool matchPseudoClass(Dom::Element const& el, PseudoClass pseudoClass) {
         return oneOf(el.qualifiedName, Html::SELECT_TAG, Html::TEXTAREA_TAG) and not el.hasAttribute(Html::REQUIRED_ATTR);
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-left
-    case PseudoClass::LEFT:
+    case PseudoClass::VAEV_LEFT:
         if (el.pageNumber == 0)
             return false;
 
         return el.pageNumber % 2 == 0;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-right
-    case PseudoClass::RIGHT:
+    case PseudoClass::VAEV_RIGHT:
         if (el.pageNumber == 0)
             return false;
 
         return el.pageNumber % 2 != 0;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-first
-    case PseudoClass::FIRST:
+    case PseudoClass::VAEV_FIRST:
         return el.pageNumber == 1;
 
     // https://drafts.csswg.org/css-page-3/#valdef-page-blank
-    case PseudoClass::BLANK:
+    case PseudoClass::VAEV_BLANK:
         // TOOD
         return false;
 
