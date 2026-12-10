@@ -134,12 +134,29 @@ Async::Task<Gc::Ref<Dom::Document>> _loadDocumentAsync(Gc::Heap& heap, Ref::Url 
 
 Async::Task<Gfx::Snapshot> _fetchImageContentAsync(Http::Client& client, Ref::Url url, Async::CancellationToken ct);
 
-Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule) {
+Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule, bool insideSizeDependentMedia = false) {
+    auto makePageSelector = [](Vec<Style::SubclassSelector> subclasses = {}) {
+        return Style::ComplexSelector{
+            .rhs = Style::ComplexSelectorUnit{
+                .selector = Some(Style::CompoundSelector{
+                    .type = Some(Style::TypeSelector{
+                        .qualifiedName = Style::QualifiedNameSelector{
+                            NonStandard::NAMESPACE,
+                            NonStandard::PAGE_TAG.name,
+                        },
+                    }),
+                    .subclasses = std::move(subclasses),
+                }),
+            },
+        };
+    };
+
     return rule.visit(
         [&](Style::PageRule const& pageRule) -> Opt<Style::Rule> {
             Style::StyleRule pageStyleRule;
 
-            logInfo("{}", pageRule.selectors);
+            if (isEmpty(pageRule.selectors))
+                pageStyleRule.selectors.pushBack(makePageSelector());
 
             for (auto const& pageSelector : pageRule.selectors) {
                 Vec<Style::SubclassSelector> subclasses;
@@ -148,22 +165,22 @@ Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule) {
                 }
 
                 // TODO: Support for page name
-                pageStyleRule.selectors.pushBack(Style::ComplexSelector{
-                    .rhs = Style::ComplexSelectorUnit{
-                        .selector = Some(Style::CompoundSelector{
-                            .type = Some(Style::TypeSelector{
-                                .qualifiedName = Style::QualifiedNameSelector{
-                                    NonStandard::NAMESPACE,
-                                    NonStandard::PAGE_TAG.name,
-                                },
-                            }),
-                            .subclasses = std::move(subclasses),
-                        }),
-                    },
-                });
+                pageStyleRule.selectors.pushBack(makePageSelector(std::move(subclasses)));
             }
 
-            pageStyleRule.declarations.pushBack(pageRule.declarations);
+            pageStyleRule.declarations.ensure(pageRule.declarations.len());
+            for (auto const& decl : pageRule.declarations) {
+                // https://drafts.csswg.org/css-page-3/#page-size-prop
+                // If a size property declaration is qualified by a width, height, device-width, device-height, aspect-ratio,
+                // device-aspect-ratio or orientation media query [MEDIAQ] (or other conditional on the size of the paper), then
+                // the declaration must be ignored. Media queries do not honor size: they assume the paper size that would be
+                // chosen if no @page rules were specified.
+                if (insideSizeDependentMedia and decl.property->registration->name == Style::Properties::SIZE) {
+                    logWarn("ignored 'size' property because @page is inside a size dependent @media");
+                } else {
+                    pageStyleRule.declarations.pushBack(decl);
+                }
+            }
 
             Opt<Rc<Style::SelectorList>> parent = NONE;
 
@@ -205,7 +222,8 @@ Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule) {
             };
 
             for (auto const& childRule : mediaRule.rules) {
-                if (auto adapted = _adaptForPageTree(childRule))
+                // FIXME: Check that the media-query actually depends on size features.
+                if (auto adapted = _adaptForPageTree(childRule, true))
                     res.rules.pushBack(adapted.take());
             }
 
@@ -222,7 +240,7 @@ Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule) {
             };
 
             for (auto const& childRule : supportsRule.rules) {
-                if (auto adapted = _adaptForPageTree(childRule))
+                if (auto adapted = _adaptForPageTree(childRule, insideSizeDependentMedia))
                     res.rules.pushBack(adapted.take());
             }
 
