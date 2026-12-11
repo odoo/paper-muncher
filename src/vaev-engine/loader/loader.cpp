@@ -154,6 +154,7 @@ Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule, bool insideSizeDepen
     return rule.visit(
         [&](Style::PageRule const& pageRule) -> Opt<Style::Rule> {
             Style::StyleRule pageStyleRule;
+            pageStyleRule.origin = pageRule.origin;
 
             if (isEmpty(pageRule.selectors))
                 pageStyleRule.selectors.pushBack(makePageSelector());

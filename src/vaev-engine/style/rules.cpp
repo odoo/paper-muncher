@@ -192,6 +192,7 @@ export struct PageRule {
     PageSelectorList selectors;
     Vec<Declaration> declarations;
     Vec<PageMarginRule> margins;
+    Origin origin;
 
     void repr(Io::Emit& e) const {
         // TODO
@@ -685,7 +686,7 @@ static Res<PageSelectorList> _parsePageSelectorList(Cursor<Css::Sst>& s) {
     return Ok(std::move(res));
 }
 
-static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& sst) {
+static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& sst, Origin origin) {
     if (sst != Css::Sst::RULE)
         panic("expected rule");
 
@@ -693,6 +694,7 @@ static PageRule _parsePageRule(RegisteredPropertySet& registry, Css::Sst const& 
         panic("expected list");
 
     PageRule res;
+    res.origin = origin;
 
     auto& prefix = sst.prefix.expect();
     Cursor<Css::Sst> prefixContent = prefix->content;
@@ -752,7 +754,7 @@ export Rule parseRule(RegisteredPropertySet& registry, Css::Sst const& sst, Orig
     else if (tok.data == "@counter-style")
         return _parseCounterRule(sst);
     else if (tok.data == "@page")
-        return _parsePageRule(registry, sst);
+        return _parsePageRule(registry, sst, origin);
     else if (tok.data == "@supports") {
         return _parseSupportsRule(registry, sst, origin, ns);
     } else if (tok.data == "@namespace") {
