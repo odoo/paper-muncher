@@ -162,6 +162,7 @@ export struct WebView {
                 Layout::Breakpoint breakpoint;
                 Layout::RectAu pageContent;
                 Layout::Vec2Au pageSize;
+                Layout::UsedSpacings usedSpacings;
             };
 
             auto startOfDocument = Layout::Breakpoint::startOfDocument();
@@ -230,16 +231,23 @@ export struct WebView {
                     Layout::resolve(style->borders->start.width),
                 };
 
+                auto usedSpacings = Layout::UsedSpacings{
+                    .padding = paddings,
+                    .borders = borders,
+                    .margin = margins,
+                };
+
                 auto pageContent = Layout::RectAu{pageSize}.shrink(margins).shrink(paddings).shrink(borders);
 
                 auto fragmentainer = Layout::Fragmentainer{pageContent.height, pageContent.top()};
 
                 fragmentainer.enterDiscovery();
 
-                auto outDiscovery = Layout::layoutRoot(
+                auto outDiscovery = Layout::layoutBorderBox(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
+                        .usedSpacings = usedSpacings,
                         .knownSize = {Some(pageContent.width), NONE},
                         .position = pageContent.topStart(),
                         .availableSpace = pageContent.size(),
@@ -267,6 +275,7 @@ export struct WebView {
                     .breakpoint = std::move(breakpoint),
                     .pageContent = pageContent,
                     .pageSize = pageSize,
+                    .usedSpacings = usedSpacings,
                 });
 
                 if (outDiscovery.completelyLaidOut)
@@ -276,11 +285,12 @@ export struct WebView {
             for (auto& [infos, i] : iter(pageInfos) | Index()) {
                 auto fragmentainer = Layout::Fragmentainer{infos.pageContent.height, infos.pageContent.top()};
 
-                auto output = Layout::layoutRoot(
+                auto output = Layout::layoutBorderBox(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
                         .generateFragment = true,
+                        .usedSpacings = infos.usedSpacings,
                         .knownSize = {Some(infos.pageContent.width), NONE},
                         .position = infos.pageContent.topStart(),
                         .availableSpace = infos.pageContent.size(),
