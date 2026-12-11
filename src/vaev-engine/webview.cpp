@@ -285,6 +285,8 @@ export struct WebView {
             for (auto& [infos, i] : iter(pageInfos) | Index()) {
                 auto fragmentainer = Layout::Fragmentainer{infos.pageContent.height, infos.pageContent.top()};
 
+                auto runningPositionMap = Layout::RunningPositionMap{};
+
                 auto output = Layout::layoutBorderBox(
                     *_boxTree.expect(),
                     {
@@ -295,7 +297,7 @@ export struct WebView {
                         .position = infos.pageContent.topStart(),
                         .availableSpace = infos.pageContent.size(),
                         .containingBlock = infos.pageContent.size(),
-                        // .runningPosition = &paginationContext.runningPosition,
+                        .runningPosition = &runningPositionMap,
                         .pageNumber = i + 1,
                         .breakpointTraverser = Layout::BreakpointTraverser{
                             i == 0 ? &startOfDocument : &pageInfos[i - 1].breakpoint,
@@ -304,6 +306,8 @@ export struct WebView {
                         .atFragmentainerStart = true,
                     }
                 );
+
+                auto pageBoxTree = Layout::buildElement(infos.element);
 
                 auto stacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
 

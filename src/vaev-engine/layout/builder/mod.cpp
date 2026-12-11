@@ -1015,7 +1015,7 @@ static void _buildPseudoElement(BuilderContext bc, Gc::Ref<Dom::PseudoElement> p
 
 static auto dumpBoxes = Debug::Flag::debug("web-boxes"s, "Dump the constructed boxes"s);
 
-export Box buildElement(Gc::Ref<Dom::Element> elt) {
+export Box buildElement(Gc::Ref<Dom::Element> elt, Opt<RunningPositionMap&> runningPositionMap = NONE) {
     Box box = {
         elt->computedValues(),
         Some(elt),
@@ -1039,7 +1039,7 @@ export Box buildElement(Gc::Ref<Dom::Element> elt) {
     return box;
 }
 
-export Box buildElement(Dom::OriginatingElement& el) {
+export Box buildElement(Dom::OriginatingElement& el, Opt<RunningPositionMap&> runningPositionMap = NONE) {
     if (auto pseudoElement = el.is<Gc::Ref<Dom::PseudoElement>>()) {
         return _buildBlockPseudoElement(*pseudoElement);
     }
@@ -1047,6 +1047,7 @@ export Box buildElement(Dom::OriginatingElement& el) {
     return buildElement(el.expect<Gc::Ref<Dom::Element>>());
 }
 
+// TODO: Remove
 export Box buildElement(Gc::Ref<Dom::PseudoElement> el, usize pageNumber, RunningPositionMap& runningPos) {
     auto style = el->computedValues();
     auto proseStyle = _proseStyleFromStyle(*style);
