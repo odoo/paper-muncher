@@ -1,6 +1,7 @@
 export module Vaev.Browser:inspect;
 
 import Karm.Core;
+import Karm.Debug;
 import Karm.Diag;
 import Karm.Gc;
 import Karm.Gfx;
@@ -22,6 +23,7 @@ namespace Vaev::Browser {
 export enum struct InspectTab {
     ELEMENTS,
     MEDIA,
+    FLAGS,
 
     _LEN,
 };
@@ -182,6 +184,12 @@ export struct InspectToggleShowCustomProperties {};
 
 export struct InspectToggleShowAllProperties {};
 
+export struct InspectToggleFlag {
+    Debug::FlagType type;
+    Str name;
+    bool enabled;
+};
+
 export using InspectAction = Union<
     InspectToggleVisible,
     InspectToggleWireframe,
@@ -199,7 +207,8 @@ export using InspectAction = Union<
     InspectTogglePaginated,
     InspectToggleHeaderFooter,
     InspectToggleShowCustomProperties,
-    InspectToggleShowAllProperties>;
+    InspectToggleShowAllProperties,
+    InspectToggleFlag>;
 
 export struct InspectState {
     bool visible = false;
@@ -278,6 +287,9 @@ export struct InspectState {
             },
             [&](InspectToggleShowAllProperties const&) {
                 showAllProperties = not showAllProperties;
+            },
+            [&](InspectToggleFlag const& a) {
+                (void)Debug::toggleFlag(a.type, a.name, a.enabled);
             }
         );
     }
@@ -893,12 +905,55 @@ Ui::Child inspectTabMedia(InspectState const& s, Ui::Action<InspectAction> send)
            Ui::grow();
 }
 
+Ui::Child _flagSection(Str title, Debug::FlagType type, Ui::Action<InspectAction> send) {
+    Vec<Debug::Flag const*> flags;
+    for (auto* f = Debug::flags(); f; f = f->next)
+        if (f->type == type)
+            flags.pushBack(f);
+
+    sort(flags, [](auto const* a, auto const* b) {
+        return a->name <=> b->name;
+    });
+
+    Ui::Children rows;
+    rows.pushBack(Kr::titleRow(title));
+    for (auto const* f : flags) {
+        rows.pushBack(
+            Kr::rowContent(
+                NONE,
+                f->name,
+                Some(String{f->description}),
+                Some(Kr::toggle(f->enabled, [send, type = f->type, name = f->name](auto& n, bool value) {
+                    send(n, InspectToggleFlag{type, name, value});
+                }))
+            )
+        );
+    }
+
+    if (not flags)
+        rows.pushBack(Kr::labelRow("No flags"s));
+
+    return Ui::vflow(std::move(rows)) | Kr::scaffoldContent();
+}
+
+Ui::Child inspectTabFlags(Ui::Action<InspectAction> send) {
+    return Ui::vflow(
+               4_au,
+               _flagSection("Features"s, Debug::FlagType::FEATURE, send),
+               _flagSection("Debug"s, Debug::FlagType::DEBUG, send)
+           ) |
+           Ui::vscroll() |
+           Ui::grow();
+}
+
 Ui::Child inspectTabContent(Rc<WebView> webview, InspectState const& s, Ui::Action<InspectAction> send) {
     switch (s.tab) {
     case InspectTab::ELEMENTS:
         return inspectTabElement(webview, s, send);
     case InspectTab::MEDIA:
         return inspectTabMedia(s, send);
+    case InspectTab::FLAGS:
+        return inspectTabFlags(send);
     default:
         unreachable();
     }
@@ -918,6 +973,11 @@ export Ui::Child inspect(Rc<WebView> webview, InspectState const& s, Ui::Action<
                     s.tab == InspectTab::MEDIA,
                     rbind(send, InspectTab::MEDIA),
                     Kr::tabarItemLabel(Some(Mdi::DEVICES), "Media"s)
+                ),
+                Kr::tabbarItem(
+                    s.tab == InspectTab::FLAGS,
+                    rbind(send, InspectTab::FLAGS),
+                    Kr::tabarItemLabel(Some(Mdi::FLAG_OUTLINE), "Flags"s)
                 ),
             }),
             Ui::grow(NONE),

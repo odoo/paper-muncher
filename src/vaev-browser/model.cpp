@@ -114,6 +114,8 @@ Ui::Task<Action> reduce(State& s, Action a) {
         },
         [&](InspectAction a) -> Ui::Task<Action> {
             s.inspect.apply(a);
+            if (a.is<InspectToggleFlag>())
+                return reduce(s, Reload{});
             return NONE;
         },
         [&](Navigate n) -> Ui::Task<Action> {
