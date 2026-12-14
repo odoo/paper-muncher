@@ -81,6 +81,26 @@ struct ValueComputer<Css::Percentage> {
 // FIXME: Make Pixel and Percentage backed by f32.
 export using Px = Distinct<f64, struct _PixelTag>;
 
+// https://drafts.csswg.org/css-values-4/#snap-as-a-line-width
+export Px snapAsLineWidth(Px len) {
+    // 2. If the absolute value of len is greater than zero, but less than 1 device pixel,
+    //    round it away from zero to 1 or -1 device pixel.
+    if (len.value() > 0 and len.value() < 1)
+        return Px{1};
+    if (len.value() < 0 and len.value() > -1)
+        return Px{-1};
+
+    // 3. If the absolute value of len is greater than 1 device pixel, round it towards zero
+    //    to the nearest integer number of device pixels.
+    if (len.value() > 1)
+        return Px{Math::floor(len.value())};
+    if (len.value() < 1)
+        return Px{Math::ceil(len.value())};
+
+    // 1. If len is an integer number of device pixels, do nothing.
+    return len;
+}
+
 export template <>
 struct ValueComputer<Css::LegacyLength> {
     static Px compute(Css::LegacyLength const& value, LengthContext auto const& ctx) {

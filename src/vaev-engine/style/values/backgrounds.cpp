@@ -31,7 +31,7 @@ struct ValueComputer<Css::LineWidth> {
                 return 5_px;
             },
             [&](Css::Length const& length) {
-                return computeValue(length, ctx);
+                return snapAsLineWidth(computeValue(length, ctx));
             }
         );
     }
