@@ -6,86 +6,102 @@
 
     /* MARK: Top ------------------------------------------------------------ */
     @top-left-corner {
+        display: block;
         text-align: right;
         vertical-align: middle;
     }
 
     @top-left {
+        display: block;
         text-align: left;
         vertical-align: middle;
     }
 
     @top-center {
+        display: block;
         text-align: center;
         vertical-align: middle;
     }
 
     @top-right {
+        display: block;
         text-align: right;
         vertical-align: middle;
     }
 
     @top-right-corner {
+        display: block;
         text-align: left;
         vertical-align: middle;
     }
 
     /* MARK: Left ----------------------------------------------------------- */
     @left-top {
+        display: block;
         text-align: center;
         vertical-align: top;
     }
 
 
     @left-middle {
+        display: block;
         text-align: center;
         vertical-align: middle;
     }
 
     @left-bottom {
+        display: block;
         text-align: center;
         vertical-align: bottom;
     }
 
     /* MARK: Right ---------------------------------------------------------- */
     @right-top {
+        display: block;
         text-align: center;
         vertical-align: top;
     }
 
     @right-middle {
+        display: block;
         text-align: center;
         vertical-align: middle;
     }
 
     @right-bottom {
+        display: block;
         text-align: center;
         vertical-align: bottom;
     }
 
     /* MARK: Bottom --------------------------------------------------------- */
     @bottom-left-corner {
+        display: block;
         text-align: right;
         vertical-align: middle;
     }
 
 
     @bottom-left {
+        display: block;
         text-align: left;
         vertical-align: middle;
     }
 
     @bottom-center {
+        display: block;
         text-align: center;
         vertical-align: middle;
     }
 
     @bottom-right {
+        display: block;
         text-align: right;
         vertical-align: middle;
     }
 
     @bottom-right-corner {
+        display: block;
         text-align: left;
         vertical-align: middle;
     }

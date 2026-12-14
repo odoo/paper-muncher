@@ -194,43 +194,9 @@ export struct WebView {
                     }
                 );
 
-                // https://drafts.csswg.org/css-page/#page-properties
-                // Percentage values on the margin and padding properties are relative to the dimensions of the containing
-                // block. For right and left values, percentages are relative to the width of the containing block; for top and
-                // bottom values, percentages are relative to the height of the containing block.
-
-                auto resolvePageMargin = [](Style::Margin const& margin, Layout::Au percentBasis) {
-                    return margin.visit(
-                        [](Keywords::Auto) {
-                            // FIXME: Use layout2 infra to solve the equation 'auto' margins.
-                            return 0_au;
-                        },
-                        [&](Style::PxPercent const& calc) {
-                            return Layout::resolve(calc, percentBasis);
-                        }
-                    );
-                };
-
-                auto margins = Layout::InsetsAu{
-                    resolvePageMargin(style->margin->top, pageSize.height),
-                    resolvePageMargin(style->margin->end, pageSize.width),
-                    resolvePageMargin(style->margin->bottom, pageSize.height),
-                    resolvePageMargin(style->margin->start, pageSize.width),
-                };
-
-                auto paddings = Layout::InsetsAu{
-                    Layout::resolve(style->padding->top, pageSize.height),
-                    Layout::resolve(style->padding->end, pageSize.width),
-                    Layout::resolve(style->padding->bottom, pageSize.height),
-                    Layout::resolve(style->padding->start, pageSize.width),
-                };
-
-                auto borders = Layout::InsetsAu{
-                    Layout::resolve(style->borders->top.width),
-                    Layout::resolve(style->borders->end.width),
-                    Layout::resolve(style->borders->bottom.width),
-                    Layout::resolve(style->borders->start.width),
-                };
+                auto margins = Layout::computeMarginsForPage(*style, pageSize);
+                auto paddings = Layout::computePaddingsInPageContext(*style, pageSize);
+                auto borders = Layout::computeBordersInPageContext(*style);
 
                 auto usedSpacings = Layout::UsedSpacings{
                     .padding = paddings,
@@ -318,9 +284,71 @@ export struct WebView {
                 );
                 auto stacking = makeRc<Paint::StackingContext>(rootFrag);
 
-                // auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
+                auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
 
-                stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, output.fragment.expect());
+                stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, contentStacking);
+
+                auto pageRect = Layout::RectAu{infos.pageSize};
+
+                for (auto& child : pageBoxTree->children()) {
+                    logInfo("child origin: {}", child.origin);
+
+                    if (not child.origin->is<Gc::Ref<Dom::PseudoElement>>())
+                        continue;
+
+                    auto pseudo = child.origin->expect<Gc::Ref<Dom::PseudoElement>>();
+
+                    Layout::RectAu containingBlock = {};
+                    Layout::Side side;
+
+                    if (pseudo->type == "::-vaev-top-left-corner"_sym) {
+                        containingBlock = Layout::RectAu::fromTwoPoint(pageRect.topStart(), infos.pageContent.topStart());
+                        side = Layout::Side::TOP;
+                    } else if (pseudo->type == "::-vaev-top-center"_sym) {
+                        auto p1 = infos.pageContent.topStart();
+                        auto p2 = Layout::Vec2Au{infos.pageContent.end(), pageRect.start()};
+                        containingBlock = Layout::RectAu::fromTwoPoint(p1, p2);
+                        side = Layout::Side::TOP;
+                    } else if (pseudo->type == "::-vaev-top-right-corner"_sym) {
+                        containingBlock = Layout::RectAu::fromTwoPoint(pageRect.topEnd(), infos.pageContent.topEnd());
+                        side = Layout::Side::TOP;
+                    } else {
+                        continue;
+                    }
+
+                    logInfo("cb: {}", containingBlock);
+
+                    auto usedSpacings = Layout::UsedSpacings{
+                        .padding = Layout::computePaddingsInPageContext(*child.style, containingBlock.size()),
+                        .borders = Layout::computeBordersInPageContext(*child.style),
+                        .margin = Layout::computeMarginsForPageMarginBox(*child.style, side, containingBlock.size()),
+                    };
+
+                    auto marginContent = containingBlock.shrink(usedSpacings.margin).shrink(usedSpacings.padding).shrink(usedSpacings.borders);
+
+                    auto marginFragmentainer = Layout::Fragmentainer{};
+                    auto marginOutput = Layout::layoutContentBox(
+                        child,
+                        {
+                            .fragmentainer = Some(marginFragmentainer),
+                            .generateFragment = true,
+                            .usedSpacings = usedSpacings,
+                            .knownSize = {
+                                Some(marginContent.width),
+                                Some(marginContent.height),
+                            },
+                            .position = marginContent.topStart(),
+                            // TODO: Investigate if those are correct.
+                            .availableSpace = containingBlock.size(),
+                            .containingBlock = containingBlock.size(),
+                            .pageNumber = i + 1,
+                        }
+                    );
+
+                    auto marginStacking = Paint::StackingContext::establishStackingContext(marginOutput.fragment.expect());
+
+                    stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginStacking);
+                }
 
                 _renderResults.pushBack(RenderResult{
                     .fragments = *output.fragment,
