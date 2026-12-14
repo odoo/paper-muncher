@@ -80,13 +80,6 @@ InsetsAu computeMargins(Box& box, Vec2Au containingBlock) {
     return res;
 }
 
-// https://www.w3.org/TR/css-values-4/#snap-a-length-as-a-border-width
-Au _snapLengthAsBorderWidth(Au v) {
-    if (v < 1_au)
-        return ceil(v);
-    return floor(v);
-}
-
 InsetsAu computeBorders(Box& box) {
     // NOTE: In borders collapse mode, we assume that the table box borders are 'transfered' to the cells
     if (box.style->display == Style::Display::TABLE_BOX and box.style->table->collapse == Keywords::COLLAPSE) {
@@ -97,16 +90,16 @@ InsetsAu computeBorders(Box& box) {
     auto borders = box.style->borders;
 
     if (not oneOf(borders->top.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
-        res.top = _snapLengthAsBorderWidth(Layout::resolve(borders->top.width));
+        res.top = Layout::resolve(borders->top.width);
 
     if (not oneOf(borders->end.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
-        res.end = _snapLengthAsBorderWidth(Layout::resolve(borders->end.width));
+        res.end = Layout::resolve(borders->end.width);
 
     if (not oneOf(borders->bottom.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
-        res.bottom = _snapLengthAsBorderWidth(Layout::resolve(borders->bottom.width));
+        res.bottom = Layout::resolve(borders->bottom.width);
 
     if (not oneOf(borders->start.style, Gfx::BorderStyle::NONE, Gfx::BorderStyle::HIDDEN))
-        res.start = _snapLengthAsBorderWidth(Layout::resolve(borders->start.width));
+        res.start = Layout::resolve(borders->start.width);
 
     return res;
 }
