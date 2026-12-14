@@ -309,6 +309,8 @@ export struct WebView {
 
                 auto pageBoxTree = Layout::buildElement(infos.element);
 
+                logInfo("{}", pageBoxTree);
+
                 auto stacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
 
                 _renderResults.pushBack(RenderResult{

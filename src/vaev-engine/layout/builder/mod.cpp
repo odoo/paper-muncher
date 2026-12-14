@@ -185,6 +185,7 @@ struct BuilderContext {
     Rc<Style::ComputedValues const> const parentComputedValues;
     Box& _parent;
     Opt<Box&> _rootInlineBox;
+    Opt<RunningPositionMap&> runningPositionMap;
 
     // https://www.w3.org/TR/css-inline-3/#model
     void flushRootInlineBoxIntoAnonymousBox() {
@@ -262,6 +263,7 @@ struct BuilderContext {
             parent.style,
             parent,
             Some(rootInlineBox),
+            runningPositionMap,
         };
     }
 
@@ -273,6 +275,7 @@ struct BuilderContext {
             parent.style,
             parent,
             Some(rootInlineBox),
+            runningPositionMap,
         };
     }
 
@@ -282,6 +285,7 @@ struct BuilderContext {
             parent.style,
             parent,
             NONE,
+            runningPositionMap,
         };
     }
 
@@ -291,6 +295,7 @@ struct BuilderContext {
             parentStyle,
             _parent,
             _rootInlineBox,
+            runningPositionMap,
         };
     }
 
@@ -303,6 +308,7 @@ struct BuilderContext {
             parent.style,
             parent,
             NONE,
+            runningPositionMap,
         };
     }
 
@@ -312,6 +318,7 @@ struct BuilderContext {
             parent.style,
             parent,
             Some(rootInlineBox),
+            runningPositionMap,
         };
     }
 };
@@ -373,9 +380,9 @@ static void _buildInputProse(BuilderContext bc, Gc::Ref<Dom::Element> el) {
 }
 
 static void buildBlockFlowFromElement(BuilderContext bc, Gc::Ref<Dom::Element> el);
-void buildSVGAggregate(Gc::Ref<Dom::Element> el, Box& group);
+void buildSVGAggregate(Gc::Ref<Dom::Element> el, Box& group, Opt<RunningPositionMap&> runningPositionMap);
 
-void buildSVGElement(Gc::Ref<Dom::Element> el, Box& group) {
+void buildSVGElement(Gc::Ref<Dom::Element> el, Box& group, Opt<RunningPositionMap&> runningPositionMap) {
     if (el->qualifiedName == Svg::CIRCLE_TAG) {
         group.add(Box{el->computedValues(), SvgShapeElement::CIRCLE, Some(el)});
     } else if (el->qualifiedName == Svg::RECT_TAG) {
@@ -392,11 +399,11 @@ void buildSVGElement(Gc::Ref<Dom::Element> el, Box& group) {
         group.add({el->computedValues(), SvgShapeElement::POLYGON, Some(el)});
     } else if (el->qualifiedName == Svg::G_TAG) {
         Box nestedGroup{el->computedValues(), Some(el)};
-        buildSVGAggregate(el, nestedGroup);
+        buildSVGAggregate(el, nestedGroup, runningPositionMap);
         group.add(std::move(nestedGroup));
     } else if (el->qualifiedName == Svg::SVG_TAG) {
         Box newSvgRoot{el->computedValues(), Some(el)};
-        buildSVGAggregate(el, newSvgRoot);
+        buildSVGAggregate(el, newSvgRoot, runningPositionMap);
         group.add(std::move(newSvgRoot));
     } else if (el->qualifiedName == Svg::STYLE_TAG) {
     } else if (el->qualifiedName == Svg::FOREIGN_OBJECT_TAG) {
@@ -412,6 +419,7 @@ void buildSVGElement(Gc::Ref<Dom::Element> el, Box& group) {
             el->computedValues(),
             box,
             Some(rootInlineBox),
+            runningPositionMap,
         };
 
         buildBlockFlowFromElement(bc, *el);
@@ -423,10 +431,10 @@ void buildSVGElement(Gc::Ref<Dom::Element> el, Box& group) {
     }
 }
 
-void buildSVGAggregate(Gc::Ref<Dom::Element> el, Box& group) {
+void buildSVGAggregate(Gc::Ref<Dom::Element> el, Box& group, Opt<RunningPositionMap&> runningPositionMap) {
     for (auto child = el->firstChild(); child; child = child->nextSibling()) {
         if (auto el = child->as<Dom::Element>()) {
-            buildSVGElement(*el, group);
+            buildSVGElement(*el, group, runningPositionMap);
         }
         // TODO: process text into svg tree
     }
@@ -520,7 +528,7 @@ static void buildBlockFlowFromElement(BuilderContext bc, Gc::Ref<Dom::Element> e
     if (el->qualifiedName == Html::BR_TAG) {
         // do nothing
     } else if (el->qualifiedName == Svg::SVG_TAG) {
-        buildSVGAggregate(el, bc._parent);
+        buildSVGAggregate(el, bc._parent, bc.runningPositionMap);
     } else if (Html::isVoidElement(el->qualifiedName)) {
         _buildVoidElement(bc, el);
     } else {
@@ -838,8 +846,8 @@ static void _innerDisplayDispatchCreationOfInlineLevelBox(BuilderContext bc, Gc:
 
 static void _buildChildren(BuilderContext bc, Gc::Ref<Dom::Node> parent) {
     auto el = parent->as<Dom::Element>();
-    if (el->computedValues()->display == Style::Display::Item::YES) {
-        if (auto marker = el ? el->getPseudoElement(Dom::PseudoElement::MARKER) : NONE) {
+    if (el and el->computedValues()->display == Style::Display::Item::YES) {
+        if (auto marker = el->getPseudoElement(Dom::PseudoElement::MARKER)) {
             _buildPseudoElement(bc, marker.expect());
         }
     }
@@ -850,6 +858,15 @@ static void _buildChildren(BuilderContext bc, Gc::Ref<Dom::Node> parent) {
 
     for (auto child = parent->firstChild(); child; child = child->nextSibling()) {
         _buildNode(bc, *child);
+    }
+
+    if (el and el->qualifiedName == NonStandard::PAGE_TAG) {
+        for (usize i = 0; i < enumLen<Style::PageArea>(); i++) {
+            auto area = static_cast<Style::PageArea>(i);
+            if (auto pseudo = el->getPseudoElement(Style::pageAreaPseudoElement(area))) {
+                _buildPseudoElement(bc, *pseudo);
+            }
+        }
     }
 
     if (auto after = el ? el->getPseudoElement(Dom::PseudoElement::AFTER) : NONE) {
@@ -937,6 +954,8 @@ export Box _buildBlockPseudoElement(Gc::Ref<Dom::PseudoElement> el) {
     return {style, Some(el)};
 }
 
+export Box buildElement(Dom::OriginatingElement& el, Opt<RunningPositionMap&> runningPositionMap = NONE);
+
 static void _buildPseudoElement(BuilderContext bc, Gc::Ref<Dom::PseudoElement> pseudoElement) {
     auto style = pseudoElement->computedValues();
     auto display = style->display;
@@ -973,6 +992,14 @@ static void _buildPseudoElement(BuilderContext bc, Gc::Ref<Dom::PseudoElement> p
         } else if (auto counter = style->content.is<Style::CounterFunc>()) {
             auto value = pseudoElement->element()->counters.innerMostValue(counter->name);
             _buildText(innerBc, Io::toStr(value).str(), style);
+        } else if (style->content.is<Style::ElementFunc>() and bc.runningPositionMap) {
+            auto pageNumber = pseudoElement->element()->counters.innerMostValue(Style::CustomIdent{"page"_sym});
+            auto elt = style->content.expect<Style::ElementFunc>();
+            if (auto infos = bc.runningPositionMap->match(elt, pageNumber)) {
+                Box box = buildElement(infos.expect().element, bc.runningPositionMap);
+                box.forceStaticPosition = true;
+                bc.addToParentBox(std::move(box));
+            }
         }
     };
 
@@ -1034,49 +1061,18 @@ export Box buildElement(Gc::Ref<Dom::Element> elt, Opt<RunningPositionMap&> runn
         elt->computedValues(),
         box,
         Some(rootInlineBox),
+        runningPositionMap,
     };
     buildBlockFlowFromElement(bc, *elt);
     return box;
 }
 
-export Box buildElement(Dom::OriginatingElement& el, Opt<RunningPositionMap&> runningPositionMap = NONE) {
+export Box buildElement(Dom::OriginatingElement& el, Opt<RunningPositionMap&> runningPositionMap) {
     if (auto pseudoElement = el.is<Gc::Ref<Dom::PseudoElement>>()) {
         return _buildBlockPseudoElement(*pseudoElement);
     }
 
-    return buildElement(el.expect<Gc::Ref<Dom::Element>>());
-}
-
-// TODO: Remove
-export Box buildElement(Gc::Ref<Dom::PseudoElement> el, usize pageNumber, RunningPositionMap& runningPos) {
-    auto style = el->computedValues();
-    auto proseStyle = _proseStyleFromStyle(*style);
-    auto spanStyle = _spanStyleFromStyle(*style);
-
-    if (style->content.is<String>()) {
-        auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
-        prose->append(style->content.expect<String>().str());
-        return Box{style, prose, Some(el)};
-    } else if (style->content.is<Style::ElementFunc>()) {
-        auto elt = style->content.expect<Style::ElementFunc>();
-        if (auto infos = runningPos.match(elt, pageNumber)) {
-            Box box = buildElement(infos.expect().element);
-            box.forceStaticPosition = true;
-            return box;
-        }
-    } else if (auto it = style->content.is<Style::CounterFunc>()) {
-        auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
-        if (it->name == Style::CustomIdent{"page"_sym}) {
-            // FIXME: Special case for the page counter for now, remove this once we figure out the pseudo element tree for page margins
-            prose->append(Io::toStr(pageNumber).str());
-        } else {
-            auto maybeCounter = el->counters.innerMost(it->name).v0;
-            prose->append("{}"_f(maybeCounter ? maybeCounter->value : 0).str());
-        }
-        return {style, prose, Some(el)};
-    }
-
-    return {style, Some(el)};
+    return buildElement(el.expect<Gc::Ref<Dom::Element>>(), runningPositionMap);
 }
 
 export Box buildDocument(Gc::Ref<Dom::Document> doc) {

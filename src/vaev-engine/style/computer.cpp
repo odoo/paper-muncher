@@ -460,6 +460,18 @@ export struct Computer {
              subject.pseudoElement == Dom::PseudoElement::AFTER))
             return;
 
+        // https://drafts.csswg.org/css-page/#populating-margin-boxes
+        // As with the :before and :after pseudo-elements, a specified content: normal on a
+        // page-margin box computes to none.
+        if (subject.element->qualifiedName == NonStandard::PAGE_TAG) {
+            for (usize i = 0; i < enumLen<PageArea>(); i++) {
+                auto area = static_cast<PageArea>(i);
+                if (subject.pseudoElement == pageAreaPseudoElement(area) and computedValues->content == Keywords::NORMAL) {
+                    return;
+                }
+            }
+        }
+
         subject.element->addPseudoElement(_heap.alloc<Dom::PseudoElement>(subject.pseudoElement.expect(), computedValues));
     }
 
