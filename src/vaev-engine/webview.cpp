@@ -28,6 +28,7 @@ export struct RenderResult {
     Rc<Layout::Fragment> fragments;
     Rc<Paint::StackingContext> stacking;
     Layout::Vec2Au viewport;
+    Opt<Rc<Layout::Box>> pageBoxTree = NONE;
 };
 
 export struct WebView {
@@ -238,12 +239,11 @@ export struct WebView {
                 };
 
                 auto pageContent = Layout::RectAu{pageSize}.shrink(margins).shrink(paddings).shrink(borders);
-
                 auto fragmentainer = Layout::Fragmentainer{pageContent.height, pageContent.top()};
 
                 fragmentainer.enterDiscovery();
 
-                auto outDiscovery = Layout::layoutBorderBox(
+                auto outDiscovery = Layout::layoutContentBox(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
@@ -287,7 +287,7 @@ export struct WebView {
 
                 auto runningPositionMap = Layout::RunningPositionMap{};
 
-                auto output = Layout::layoutBorderBox(
+                auto output = Layout::layoutContentBox(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
@@ -307,16 +307,26 @@ export struct WebView {
                     }
                 );
 
-                auto pageBoxTree = Layout::buildElement(infos.element);
+                auto pageBoxTree = makeRc<Layout::Box>(Layout::buildElement(infos.element));
 
                 logInfo("{}", pageBoxTree);
 
-                auto stacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
+                auto rootFrag = Layout::FragmentBuilder{*pageBoxTree}.buildBox(
+                    infos.pageContent.topStart(),
+                    infos.pageContent.size(),
+                    infos.usedSpacings
+                );
+                auto stacking = makeRc<Paint::StackingContext>(rootFrag);
+
+                // auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
+
+                stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, output.fragment.expect());
 
                 _renderResults.pushBack(RenderResult{
                     .fragments = *output.fragment,
-                    .stacking = std::move(stacking),
+                    .stacking = stacking,
                     .viewport = infos.pageSize,
+                    .pageBoxTree = Some(pageBoxTree),
                 });
             }
 
