@@ -108,8 +108,9 @@ Ui::Task<Action> reduce(State& s, Action a) {
         [&](InspectElement inspectElement) -> Ui::Task<Action> {
             s.inspect.visible = true;
             if (auto& [target] = inspectElement.target)
-                if (auto node = target.is<Gc::Ref<Dom::Node>>())
-                    s.inspect.apply(InspectSelectNode{*node});
+                s.inspect.apply(target.visit([](auto const& node) {
+                    return InspectSelectNode{node};
+                }));
             return NONE;
         },
         [&](InspectAction a) -> Ui::Task<Action> {
