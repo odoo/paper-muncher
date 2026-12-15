@@ -209,11 +209,10 @@ export struct WebView {
 
                 fragmentainer.enterDiscovery();
 
-                auto outDiscovery = Layout::layoutContentBox(
+                auto outDiscovery = Layout::layoutRoot(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
-                        .usedSpacings = usedSpacings,
                         .knownSize = {Some(pageContent.width), NONE},
                         .position = pageContent.topStart(),
                         .availableSpace = pageContent.size(),
@@ -253,12 +252,11 @@ export struct WebView {
 
                 auto runningPositionMap = Layout::RunningPositionMap{};
 
-                auto output = Layout::layoutContentBox(
+                auto output = Layout::layoutRoot(
                     *_boxTree.expect(),
                     {
                         .fragmentainer = Some(fragmentainer),
                         .generateFragment = true,
-                        .usedSpacings = infos.usedSpacings,
                         .knownSize = {Some(infos.pageContent.width), NONE},
                         .position = infos.pageContent.topStart(),
                         .availableSpace = infos.pageContent.size(),

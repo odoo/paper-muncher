@@ -168,8 +168,6 @@ export Ui::Child pagedViewport(Rc<WebView> webview, DispatchEvent dispatchEvent,
         pages.pushBack(
             pageView(webview, i, dispatchEvent, props) |
             Ui::box({
-                .borderWidth = 1,
-                .borderFill = Some(Ui::GRAY50.withOpacity(0.1)),
                 .backgroundFill = Some(Gfx::WHITE),
             })
         );
@@ -180,7 +178,7 @@ export Ui::Child pagedViewport(Rc<WebView> webview, DispatchEvent dispatchEvent,
                Math::Align::CENTER,
                std::move(pages)
            ) |
-           Ui::insets(32_au) |
+           Ui::insets(8_au) |
            Ui::vscroll();
 }
 
