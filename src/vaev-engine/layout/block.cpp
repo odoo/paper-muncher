@@ -412,7 +412,7 @@ struct BlockFormatingContext : FormatingContext {
 
         usize endChildren = stopAt.unwrapOr(box.children().len());
 
-        bool blockWasCompletelyLaidOut = false;
+        bool blockWasCompletelyLaidOut = startAt >= box.children().len();
 
         Au lastMarginBottom = 0_au;
 
