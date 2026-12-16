@@ -10,11 +10,11 @@ export constexpr Au INDEFINITE = Limits<Au>::MAX;
 
 export enum struct Axis {
     HORIZONTAL,
-    VERTICAl
+    VERTICAL
 };
 
 export template <typename T>
-T const& axisComponent(Math::Vec2<T> const& vec, Axis axis) {
+T const& along(Math::Vec2<T> const& vec, Axis axis) {
     if (axis == Axis::HORIZONTAL) {
         return vec.x;
     } else {
@@ -23,7 +23,7 @@ T const& axisComponent(Math::Vec2<T> const& vec, Axis axis) {
 }
 
 export template <typename T>
-T& axisComponent(Math::Vec2<T>& vec, Axis axis) {
+T& along(Math::Vec2<T>& vec, Axis axis) {
     if (axis == Axis::HORIZONTAL) {
         return vec.x;
     } else {

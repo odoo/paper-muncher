@@ -289,9 +289,9 @@ export struct WebView {
                 auto pageRect = Layout::RectAu{infos.pageSize};
 
                 Layout::PageMarginBoxGroup marginsTop = {.variableDimension = Layout::Axis::INLINE};
-                Layout::PageMarginBoxGroup marginsLeft = {.variableDimension = Layout::Axis::VERTICAl};
+                Layout::PageMarginBoxGroup marginsLeft = {.variableDimension = Layout::Axis::VERTICAL};
                 Layout::PageMarginBoxGroup marginsRight = {.variableDimension = Layout::Axis::INLINE};
-                Layout::PageMarginBoxGroup marginsBottom = {.variableDimension = Layout::Axis::VERTICAl};
+                Layout::PageMarginBoxGroup marginsBottom = {.variableDimension = Layout::Axis::VERTICAL};
 
                 Opt<Layout::Box&> cornerTopLeft = NONE;
                 Opt<Layout::Box&> cornerTopRight = NONE;
