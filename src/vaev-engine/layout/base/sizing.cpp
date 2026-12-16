@@ -8,6 +8,38 @@ namespace Vaev::Layout {
 
 export constexpr Au INDEFINITE = Limits<Au>::MAX;
 
+export enum struct Axis {
+    HORIZONTAL,
+    VERTICAl
+};
+
+export template <typename T>
+T const& axisComponent(Math::Vec2<T> const& vec, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return vec.x;
+    } else {
+        return vec.y;
+    }
+}
+
+export template <typename T>
+T& axisComponent(Math::Vec2<T>& vec, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return vec.x;
+    } else {
+        return vec.y;
+    }
+}
+
+export template <typename T>
+T sumInAxis(Math::Insets<T> const& insets, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return insets.horizontal();
+    } else {
+        return insets.vertical();
+    }
+}
+
 // MARK: Fit content size ------------------------------------------------------
 // https://www.w3.org/TR/css-sizing-3/#fit-content-size
 // NOTE: This is called the “shrink-to-fit” width in CSS2

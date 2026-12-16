@@ -288,6 +288,57 @@ export struct WebView {
 
                 auto pageRect = Layout::RectAu{infos.pageSize};
 
+                Layout::PageMarginBoxGroup marginsTop = {.variableDimension = Layout::Axis::INLINE};
+                Layout::PageMarginBoxGroup marginsLeft = {.variableDimension = Layout::Axis::VERTICAl};
+                Layout::PageMarginBoxGroup marginsRight = {.variableDimension = Layout::Axis::INLINE};
+                Layout::PageMarginBoxGroup marginsBottom = {.variableDimension = Layout::Axis::VERTICAl};
+
+                Opt<Layout::Box&> cornerTopLeft = NONE;
+                Opt<Layout::Box&> cornerTopRight = NONE;
+                Opt<Layout::Box&> cornerBottomRight = NONE;
+                Opt<Layout::Box&> cornerBottomLeft = NONE;
+
+                for (auto& child : pageBoxTree->children()) {
+                    if (not child.origin->is<Gc::Ref<Dom::PseudoElement>>())
+                        continue;
+
+                    auto pseudo = child.origin->expect<Gc::Ref<Dom::PseudoElement>>();
+
+                    if (pseudo->type == "::-vaev-top-left-corner"_sym) {
+                        cornerTopLeft = Some(child);
+                    } else if (pseudo->type == "::-vaev-top-left"_sym) {
+                        marginsTop.start = Some(child);
+                    } else if (pseudo->type == "::-vaev-top-center"_sym) {
+                        marginsTop.middle = Some(child);
+                    } else if (pseudo->type == "::-vaev-top-right"_sym) {
+                        marginsTop.end = Some(child);
+                    } else if (pseudo->type == "::-vaev-top-right-corner"_sym) {
+                        cornerTopRight = Some(child);
+                    } else if (pseudo->type == "::-vaev-right-top"_sym) {
+                        marginsRight.start = Some(child);
+                    } else if (pseudo->type == "::-vaev-right-middle"_sym) {
+                        marginsRight.middle = Some(child);
+                    } else if (pseudo->type == "::-vaev-right-bottom"_sym) {
+                        marginsRight.end = Some(child);
+                    } else if (pseudo->type == "::-vaev-bottom-right-corner"_sym) {
+                        cornerBottomRight = Some(child);
+                    } else if (pseudo->type == "::-vaev-bottom-right"_sym) {
+                        marginsBottom.end = Some(child);
+                    } else if (pseudo->type == "::-vaev-bottom-center"_sym) {
+                        marginsBottom.middle = Some(child);
+                    } else if (pseudo->type == "::-vaev-bottom-left"_sym) {
+                        marginsBottom.start = Some(child);
+                    } else if (pseudo->type == "::-vaev-bottom-left-corner"_sym) {
+                        cornerBottomLeft = Some(child);
+                    } else if (pseudo->type == "::-vaev-left-bottom"_sym) {
+                        marginsLeft.end = Some(child);
+                    } else if (pseudo->type == "::-vaev-left-middle"_sym) {
+                        marginsLeft.middle = Some(child);
+                    } else if (pseudo->type == "::-vaev-left-top"_sym) {
+                        marginsLeft.start = Some(child);
+                    }
+                }
+
                 for (auto& child : pageBoxTree->children()) {
                     logInfo("child origin: {}", child.origin);
 

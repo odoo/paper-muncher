@@ -22,7 +22,7 @@ export enum struct Side {
 
 // https://drafts.csswg.org/css-page/#variable-auto-margins
 // https://drafts.csswg.org/css-page/#variable-mapping
-export InsetsAu computeMarginsForPageMarginBox(Style::ComputedValues const& style, Side side, Vec2Au containingBlock) {
+export InsetsAu computeMarginsForPageMarginBox(Style::ComputedValues const& style, Axis variableDimension, Vec2Au containingBlock) {
     InsetsAu margins = {};
 
     auto resolveMargin = [](Style::Margin const& margin, Au percentBasis) -> Opt<Au> {
@@ -36,7 +36,7 @@ export InsetsAu computeMarginsForPageMarginBox(Style::ComputedValues const& styl
         );
     };
 
-    if (oneOf(side, Side::TOP, Side::BOTTOM)) {
+    if (variableDimension == Axis::INLINE) {
         // If the margin-left or margin-right property of any of the three boxes computes to auto,
         // the used value is zero.
         margins.start = resolveMargin(style.margin->start, containingBlock.width).unwrapOr(0_au);
@@ -116,5 +116,289 @@ InsetsAu computeBordersInPageContext(Style::ComputedValues const& style) {
 
     return res;
 }
+
+export struct PageMarginBoxGroup {
+    Opt<Box&> start;
+    Opt<Box&> middle;
+    Opt<Box&> end;
+    Axis variableDimension;
+};
+
+struct MarginBoxConstants {
+    Vec2Au minContentSize;
+    Vec2Au maxContentSize;
+    Math::Vec2<Opt<Au>> specifiedSize;
+
+    static MarginBoxConstants build(Box& box, Vec2Au containingBlock) {
+        auto minContent = computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT);
+        auto maxContent = computeIntrinsicContentSize(box, IntrinsicSize::MAX_CONTENT);
+
+        Math::Vec2<Opt<Au>> specifiedSize = {};
+        specifiedSize.width = box.style->sizing->width.visit(
+            [&](Style::PxPercent const& calc) -> Opt<Au> {
+                return Some(Layout::resolve(calc, containingBlock.width));
+            },
+            [](auto const&) -> Opt<Au> {
+                return NONE;
+            }
+        );
+        specifiedSize.height = box.style->sizing->height.visit(
+            [&](Style::PxPercent const& calc) -> Opt<Au> {
+                return Some(Layout::resolve(calc, containingBlock.height));
+            },
+            [](auto const&) -> Opt<Au> {
+                return NONE;
+            }
+        );
+
+        return MarginBoxConstants{
+            .minContentSize = minContent,
+            .maxContentSize = maxContent,
+            .specifiedSize = specifiedSize
+        };
+    }
+};
+
+export struct PageMarginItem {
+    Box& box;
+
+    Math::Vec2<Opt<Au>> specifiedSize = {};
+
+    Vec2Au size = {};
+    Vec2Au position = {};
+    UsedSpacings spacings = {};
+
+    Opt<Vec2Au> _minContentSize = NONE;
+    Opt<Vec2Au> _maxContentSize = NONE;
+
+    Vec2Au minContentSize() {
+        _minContentSize = Some(computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT));
+        return *_minContentSize;
+    }
+
+    Vec2Au maxContentSize() {
+        _maxContentSize = Some(computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT));
+        return *_maxContentSize;
+    }
+
+    //
+    // static PageMarginItem build(Box& box, Vec2Au containingBlock) {
+    //     auto minContent = computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT);
+    //     auto maxContent = computeIntrinsicContentSize(box, IntrinsicSize::MAX_CONTENT);
+    //
+    //     Math::Vec2<Opt<Au>> specifiedSize = {};
+    //     specifiedSize.width = box.style->sizing->width.visit(
+    //         [&](Style::PxPercent const& calc) -> Opt<Au> {
+    //             return Some(Layout::resolve(calc, containingBlock.width));
+    //         },
+    //         [](auto const&) -> Opt<Au> {
+    //             return NONE;
+    //         }
+    //     );
+    //     specifiedSize.height = box.style->sizing->height.visit(
+    //         [&](Style::PxPercent const& calc) -> Opt<Au> {
+    //             return Some(Layout::resolve(calc, containingBlock.height));
+    //         },
+    //         [](auto const&) -> Opt<Au> {
+    //             return NONE;
+    //         }
+    //     );
+    //
+    //     return PageMarginItem{
+    //         .minContentSize = minContent,
+    //         .maxContentSize = maxContent,
+    //         .specifiedSize = specifiedSize
+    //     };
+    // }
+};
+
+union PageMarginItems {
+    struct {
+        Opt<PageMarginItem> a;
+        Opt<PageMarginItem> b;
+        Opt<PageMarginItem> c;
+    };
+
+    Array<Opt<PageMarginItem>, 3> all;
+
+    PageMarginItems(Opt<Box&> a, Opt<Box&> b, Opt<Box&> c) {
+        if (auto [box] = a)
+            this->a = Some(PageMarginItem{box});
+
+        if (auto [box] = b)
+            this->b = Some(PageMarginItem{box});
+
+        if (auto [box] = c)
+            this->c = Some(PageMarginItem{box});
+    }
+};
+
+void _computePageMarginItemsSpecifiedSizes(PageMarginItems& items, Vec2Au availableSpace) {
+    for (auto& maybeItem : items.all) {
+        if (auto& [item] = maybeItem) {
+            item.specifiedSize.width = item.box.style->sizing->width.visit(
+                [&](Style::PxPercent const& calc) -> Opt<Au> {
+                    return Some(Layout::resolve(calc, availableSpace.width));
+                },
+                [](auto const&) -> Opt<Au> {
+                    return NONE;
+                }
+            );
+            item.specifiedSize.height = item.box.style->sizing->height.visit(
+                [&](Style::PxPercent const& calc) -> Opt<Au> {
+                    return Some(Layout::resolve(calc, availableSpace.height));
+                },
+                [](auto const&) -> Opt<Au> {
+                    return NONE;
+                }
+            );
+        }
+    }
+}
+
+void _computePageMarginItemsSpacings(PageMarginItems& items, Axis variableDimension, Vec2Au availableSpace) {
+    for (auto& maybeItem : items.all) {
+        if (auto& [item] = maybeItem) {
+            item.spacings = UsedSpacings{
+                .padding = computePaddingsInPageContext(*item.box.style, availableSpace),
+                .borders = computeBordersInPageContext(*item.box.style),
+                .margin = computeMarginsForPageMarginBox(*item.box.style, variableDimension, availableSpace),
+            };
+        }
+    }
+}
+
+void _computePageMarginItemsVariableSize(PageMarginItems& items, Axis variableDimension, Vec2Au availableSpace) {
+    auto varDim = [&](auto vec) {
+        return axisComponent(vec, variableDimension);
+    };
+
+    auto availableSize = varDim(availableSpace);
+
+    // If the middle box (B) is not generated, distribute the available width to A and C as follows:
+    if (not items.b) {
+        if (items.a and items.b) {
+            auto sizeOfA = varDim(items.a->specifiedSize);
+            auto sizeOfB = varDim(items.b->specifiedSize);
+
+            if (sizeOfA and sizeOfB) {
+                varDim(items.a->size) = *sizeOfA;
+                varDim(items.b->size) = *sizeOfB;
+            }
+
+            // - If only one box has 'width: auto', its used width is resolved so that the sum of the
+            //   outer widths equals available width.
+            else if (sizeOfA and not sizeOfB) {
+                varDim(items.a->size) = *sizeOfA;
+                varDim(items.b->size) = max(0_au, availableSize - *sizeOfA);
+            } else if (sizeOfB and not sizeOfA) {
+                varDim(items.a->size) = max(0_au, availableSize - *sizeOfB);
+                varDim(items.b->size) = *sizeOfB;
+            }
+
+            // If A and C both have 'width: auto', distribute the space to each box as follows
+            else {
+                // 1. If the sum of the outer max-content widths is less than the available width,
+                //    call that difference the flex space. Calculate each box’s flex factor as
+                //    proportional to its outer max-content width, and set its used outer width to:
+                //    max-content width + flex space × flex factor ÷ ∑flex factors
+                auto outerMaxContentSizeOfA = items.a->maxContentSize() + items.a->spacings.padding.
+                auto outerMaxContentSizeOfB = items.a->maxContentSize() +
+
+                auto flexSpace = varDim(items.a->maxContentSize()) - varDim(items.b->maxContentSize());
+                if (flexSpace < availableSize) {
+                    varDim(items.a) = varDim(items.a->maxContentSize()) + flexSpace *
+                }
+            }
+        }
+
+        // - If only one box has 'width: auto', its used width is resolved so that the sum of the
+        //   outer widths equals available width.
+        else if (items.a and not items.c) {
+            varDim(items.a->size) = varDim(items.a->specifiedSize).unwrapOr(availableSize);
+        } else if (items.c and not items.a) {
+            varDim(items.c->size) = varDim(items.c->specifiedSize).unwrapOr(availableSize);
+        }
+    }
+
+    // If the middle box (B) is generated, determine the auto widths of A, B, and C as follows:
+    else {
+    }
+}
+
+export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup const& group, Vec2Au availableSpace) {
+    auto items = PageMarginItems(group.start, group.middle, group.end);
+
+    _computePageMarginItemsSpecifiedSizes(items, availableSpace);
+    _computePageMarginItemsSpacings(items, group.variableDimension, availableSpace);
+    _computePageMarginItemsVariableSize(items, group.variableDimension, availableSpace);
+
+    // P P P
+
+    // P A P
+
+    // A A P
+    // P A A
+    // A P A
+
+    auto fragmentainer = Fragmentainer{};
+    for (auto& [item, i] : iter(items) | Index()) {
+        if (not item)
+            continue;
+
+        Box& box = item->box;
+
+        auto usedSpacings = UsedSpacings{
+            .padding = computePaddingsInPageContext(*box.style, availableSpace),
+            .borders = computeBordersInPageContext(*box.style),
+            .margin = computeMarginsForPageMarginBox(*box.style, group.variableDimension, availableSpace),
+        };
+
+        // auto marginContent = containingBlock.shrink(usedSpacings.margin).shrink(usedSpacings.padding).shrink(usedSpacings.borders);
+
+        auto marginOutput = Layout::layoutContentBox(
+            box,
+            {
+                .fragmentainer = Some(fragmentainer),
+                .generateFragment = true,
+                .usedSpacings = usedSpacings,
+                .knownSize = {
+                    Some(item->size.width),
+                    Some(item->size.height),
+                },
+                .position = item->position,
+                // TODO: Investigate if those are correct.
+                .availableSpace = availableSpace,
+                .containingBlock = availableSpace,
+                // .pageNumber = 0,
+            }
+        );
+    }
+}
+
+//
+// auto resolveMarginBoxAutoWidths(Opt<MarginBoxConstants const&> start, Opt<MarginBoxConstants const&> end) {
+// }
+//
+// // https://drafts.csswg.org/css-page/#variable-auto-sizing
+// Tuple<Au, Au, Au> resolveAutoWidthsForPageMargin(Opt<Au> start, Opt<Au> middle, Opt<Au> end, Au availableWidth) {
+//     Au startWidth = 0_au;
+//     Au middleWidth = 0_au;
+//     Au endWidth = 0_au;
+//
+//     // If the middle box (B) is not generated, distribute the available width to A and C as follows:
+//     if (not middle) {
+//         // - If only one box has 'width: auto', its used width is resolved so that the sum of the
+//         //   outer widths equals available width.
+//         if (auto size = start; size and not end) {
+//             startWidth = *size;
+//         } else if (auto size = end; size and not start) {
+//             endWidth = *size;
+//         } else {
+//         }
+//     }
+//
+//     return {startWidth, middleWidth, endWidth};
+// }
 
 } // namespace Vaev::Layout
