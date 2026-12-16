@@ -124,250 +124,166 @@ export struct PageMarginBoxGroup {
     Axis variableDimension;
 };
 
-struct MarginBoxConstants {
+export struct FlexibleMarginBoxInput {
+    Au outerMinContentSize;
+    Au outerMaxContentSize;
+    Opt<Au> outerSpecifiedSize;
+};
+
+export struct MarginBoxMetrics {
     Vec2Au minContentSize;
     Vec2Au maxContentSize;
+    UsedSpacings spacings;
     Math::Vec2<Opt<Au>> specifiedSize;
 
-    static MarginBoxConstants build(Box& box, Vec2Au containingBlock) {
-        auto minContent = computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT);
-        auto maxContent = computeIntrinsicContentSize(box, IntrinsicSize::MAX_CONTENT);
+    static MarginBoxMetrics build(Box& box, Axis variableDimension, Vec2Au availableSpace) {
+        auto spacings = UsedSpacings{
+            .padding = computePaddingsInPageContext(*box.style, availableSpace),
+            .borders = computeBordersInPageContext(*box.style),
+            .margin = computeMarginsForPageMarginBox(*box.style, variableDimension, availableSpace),
+        };
 
-        Math::Vec2<Opt<Au>> specifiedSize = {};
-        specifiedSize.width = box.style->sizing->width.visit(
-            [&](Style::PxPercent const& calc) -> Opt<Au> {
-                return Some(Layout::resolve(calc, containingBlock.width));
-            },
-            [](auto const&) -> Opt<Au> {
-                return NONE;
-            }
-        );
-        specifiedSize.height = box.style->sizing->height.visit(
-            [&](Style::PxPercent const& calc) -> Opt<Au> {
-                return Some(Layout::resolve(calc, containingBlock.height));
-            },
-            [](auto const&) -> Opt<Au> {
-                return NONE;
-            }
+        Math::Vec2<Opt<Au>> specifiedSize;
+        specifiedSize.width = computeSpecifiedBorderBoxWidth(
+            box,
+            box.style->sizing->width,
+            availableSpace,
+            spacings.padding.horizontal() + spacings.borders.horizontal()
         );
 
-        return MarginBoxConstants{
-            .minContentSize = minContent,
-            .maxContentSize = maxContent,
-            .specifiedSize = specifiedSize
+        specifiedSize.height = computeSpecifiedBorderBoxHeight(
+            box,
+            box.style->sizing->height,
+            availableSpace,
+            spacings.padding.vertical() + spacings.borders.vertical()
+        );
+
+        return MarginBoxMetrics{
+            .minContentSize = computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT),
+            .maxContentSize = computeIntrinsicContentSize(box, IntrinsicSize::MAX_CONTENT),
+            .spacings = spacings,
+            .specifiedSize = specifiedSize,
+        };
+    }
+
+    FlexibleMarginBoxInput flexibleMarginBoxInput(Axis axis) {
+        auto paddingBorderSum = sumInAxis(spacings.padding, axis) + sumInAxis(spacings.borders, axis);
+        auto marginSum = sumInAxis(spacings.margin, axis);
+
+        return FlexibleMarginBoxInput{
+            .outerMinContentSize = axisComponent(minContentSize, axis) + paddingBorderSum + marginSum,
+            .outerMaxContentSize = axisComponent(maxContentSize, axis) + paddingBorderSum + marginSum,
+            .outerSpecifiedSize = axisComponent(specifiedSize, axis).map([&](Au x) {
+                return x + marginSum;
+            }),
         };
     }
 };
 
-export struct PageMarginItem {
-    Box& box;
-
-    Math::Vec2<Opt<Au>> specifiedSize = {};
-
-    Vec2Au size = {};
-    Vec2Au position = {};
-    UsedSpacings spacings = {};
-
-    Opt<Vec2Au> _minContentSize = NONE;
-    Opt<Vec2Au> _maxContentSize = NONE;
-
-    Vec2Au minContentSize() {
-        _minContentSize = Some(computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT));
-        return *_minContentSize;
+Pair<Au> flexibleMarginBoxesOuterSizes(FlexibleMarginBoxInput a, FlexibleMarginBoxInput b, Au availableSpace) {
+    if (a.outerSpecifiedSize and b.outerSpecifiedSize) {
+        return {*a.outerSpecifiedSize, *b.outerSpecifiedSize};
     }
 
-    Vec2Au maxContentSize() {
-        _maxContentSize = Some(computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT));
-        return *_maxContentSize;
+    // - If only one box has 'width: auto', its used width is resolved so that the sum of the
+    //   outer widths equals available width.
+    if (auto size = a.outerSpecifiedSize; size and not b.outerSpecifiedSize) {
+        return {
+            *size,
+            availableSpace - *size
+        };
+    }
+    if (auto size = b.outerSpecifiedSize; size and not a.outerSpecifiedSize) {
+        return {
+            *size,
+            availableSpace - *size
+        };
     }
 
-    //
-    // static PageMarginItem build(Box& box, Vec2Au containingBlock) {
-    //     auto minContent = computeIntrinsicContentSize(box, IntrinsicSize::MIN_CONTENT);
-    //     auto maxContent = computeIntrinsicContentSize(box, IntrinsicSize::MAX_CONTENT);
-    //
-    //     Math::Vec2<Opt<Au>> specifiedSize = {};
-    //     specifiedSize.width = box.style->sizing->width.visit(
-    //         [&](Style::PxPercent const& calc) -> Opt<Au> {
-    //             return Some(Layout::resolve(calc, containingBlock.width));
-    //         },
-    //         [](auto const&) -> Opt<Au> {
-    //             return NONE;
-    //         }
-    //     );
-    //     specifiedSize.height = box.style->sizing->height.visit(
-    //         [&](Style::PxPercent const& calc) -> Opt<Au> {
-    //             return Some(Layout::resolve(calc, containingBlock.height));
-    //         },
-    //         [](auto const&) -> Opt<Au> {
-    //             return NONE;
-    //         }
-    //     );
-    //
-    //     return PageMarginItem{
-    //         .minContentSize = minContent,
-    //         .maxContentSize = maxContent,
-    //         .specifiedSize = specifiedSize
-    //     };
-    // }
-};
+    // If A and C both have 'width: auto', distribute the space to each box as follows
 
-union PageMarginItems {
-    struct {
-        Opt<PageMarginItem> a;
-        Opt<PageMarginItem> b;
-        Opt<PageMarginItem> c;
+    auto distribute = [&](Au sizeA, Au sizeB, Au flexFactorA, Au flexFactorB) -> Pair<Au> {
+        // In each case, both flex factors are assumed to be 1 if their sum is equal to zero.
+        if (flexFactorA + flexFactorB == 0_au) {
+            flexFactorA = 1_au;
+            flexFactorB = 1_au;
+        }
+
+        auto flexSpace = availableSpace - (sizeA + sizeB);
+        auto outerSizeOfA = sizeA + flexSpace * (flexFactorA / (flexFactorA + flexFactorB));
+
+        return {
+            outerSizeOfA,
+            availableSpace - outerSizeOfA
+        };
     };
 
-    Array<Opt<PageMarginItem>, 3> all;
-
-    PageMarginItems(Opt<Box&> a, Opt<Box&> b, Opt<Box&> c) {
-        if (auto [box] = a)
-            this->a = Some(PageMarginItem{box});
-
-        if (auto [box] = b)
-            this->b = Some(PageMarginItem{box});
-
-        if (auto [box] = c)
-            this->c = Some(PageMarginItem{box});
+    // 1. If the sum of the outer max-content widths is less than the available width,
+    //    call that difference the flex space. Calculate each box’s flex factor as
+    //    proportional to its outer max-content width, and set its used outer width to:
+    //    max-content width + flex space × flex factor ÷ ∑flex factors
+    if (a.outerMaxContentSize + b.outerMaxContentSize <= availableSpace) {
+        return distribute(
+            a.outerMaxContentSize,
+            b.outerMaxContentSize,
+            a.outerMaxContentSize,
+            b.outerMaxContentSize
+        );
     }
-};
 
-void _computePageMarginItemsMetrics(PageMarginItems& items, Axis variableDimension, Vec2Au availableSpace) {
-    for (auto& maybeItem : items.all) {
-        if (auto& [item] = maybeItem) {
-            item.spacings = UsedSpacings{
-                .padding = computePaddingsInPageContext(*item.box.style, availableSpace),
-                .borders = computeBordersInPageContext(*item.box.style),
-                .margin = computeMarginsForPageMarginBox(*item.box.style, variableDimension, availableSpace),
-            };
-
-            item.specifiedSize.width = computeSpecifiedBorderBoxWidth(
-                item.box,
-                item.box.style->sizing->width,
-                availableSpace,
-                item.spacings.padding.horizontal() + item.spacings.borders.horizontal()
-            );
-
-            item.specifiedSize.height = computeSpecifiedBorderBoxHeight(
-                item.box,
-                item.box.style->sizing->height,
-                availableSpace,
-                item.spacings.padding.vertical() + item.spacings.borders.vertical()
-            );
-        }
+    // 2. Otherwise if the sum of the outer min-content widths is less than the available width,
+    //    call that difference the flex space calculate each box’s flex factor as proportional
+    //    to its max-content width minus min-content width, and set its used outer width to:
+    //    min-content width + flex space × flex factor ÷ ∑flex factors
+    if (a.outerMinContentSize + b.outerMinContentSize <= availableSpace) {
+        return distribute(
+            a.outerMinContentSize,
+            b.outerMinContentSize,
+            a.outerMaxContentSize - a.outerMinContentSize,
+            b.outerMaxContentSize - b.outerMinContentSize
+        );
     }
+
+    // 3. Otherwise, calculate its outer size as in the previous case, but set each box’s flex
+    //    factor as proportional to its outer min-content width.
+    return distribute(
+        a.outerMinContentSize,
+        b.outerMinContentSize,
+        a.outerMinContentSize,
+        b.outerMinContentSize
+    );
 }
 
-void _computePageMarginItemsVariableSize(PageMarginItems& items, Axis variableDimension, Vec2Au availableSpace) {
-    auto varDim = [&](auto vec) {
-        return axisComponent(vec, variableDimension);
-    };
+struct MarginBoxItem {
+    Box& box;
+    MarginBoxMetrics metrics;
 
-    auto availableSize = varDim(availableSpace);
+    Vec2Au size;
+    Vec2Au position;
+};
 
+void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem&>, 3>& margins, Axis variableDimension, Vec2Au availableSpace) {
     // If the middle box (B) is not generated, distribute the available width to A and C as follows:
-    if (not items.b) {
-        if (items.a and items.c) {
-            Au marginsA = sumInAxis(items.a->spacings.margin, variableDimension);
-            Au marginsC = sumInAxis(items.c->spacings.margin, variableDimension);
+    if (not margins[1]) {
+        if (margins[0] and margins[2]) {
+            auto outerSizes = flexibleMarginBoxesOuterSizes(
+                margins[0]->metrics.flexibleMarginBoxInput(variableDimension),
+                margins[2]->metrics.flexibleMarginBoxInput(variableDimension),
+                axisComponent(availableSpace, variableDimension)
+            );
 
-            auto sizeOfA = varDim(items.a->specifiedSize);
-            auto sizeOfC = varDim(items.c->specifiedSize);
-
-            if (sizeOfA and sizeOfC) {
-                varDim(items.a->size) = *sizeOfA;
-                varDim(items.c->size) = *sizeOfC;
-            }
-
-            // - If only one box has 'width: auto', its used width is resolved so that the sum of the
-            //   outer widths equals available width.
-            else if (sizeOfA and not sizeOfC) {
-                varDim(items.a->size) = *sizeOfA;
-                // NOSPEC: Clamp to avoid negative widths.
-                varDim(items.c->size) = max(0_au, availableSize - (*sizeOfA + marginsA) - marginsC);
-            } else if (sizeOfC and not sizeOfA) {
-                // NOSPEC: Clamp to avoid negative widths.
-                varDim(items.a->size) = max(0_au, availableSize - (*sizeOfC + marginsC) - marginsA);
-                varDim(items.c->size) = *sizeOfC;
-            }
-
-            // If A and C both have 'width: auto', distribute the space to each box as follows
-            else {
-                auto sizeFlexible = [&](Au outerContentA, Au outerContentC, Au flexFactorA, Au flexFactorC) -> Pair<Au> {
-                    // In each case, both flex factors are assumed to be 1 if their sum is equal to zero.
-                    if (flexFactorA + flexFactorC == 0_au) {
-                        flexFactorA = 1_au;
-                        flexFactorC = 1_au;
-                    }
-
-                    auto flexSpace = availableSize - (outerContentA + outerContentC);
-                    auto outerSizeOfA = outerContentA + flexSpace * (flexFactorA / (flexFactorA + flexFactorC));
-
-                    return {
-                        outerSizeOfA - marginsA,
-                        availableSize - outerSizeOfA - marginsC,
-                    };
-                };
-
-                // 1. If the sum of the outer max-content widths is less than the available width,
-                //    call that difference the flex space. Calculate each box’s flex factor as
-                //    proportional to its outer max-content width, and set its used outer width to:
-                //    max-content width + flex space × flex factor ÷ ∑flex factors
-                Au outerMaxContentSizeOfA = varDim(items.a->maxContentSize()) + marginsA;
-                Au outerMaxContentSizeOfC = varDim(items.c->maxContentSize()) + marginsC;
-                if (outerMaxContentSizeOfA + outerMaxContentSizeOfC <= availableSize) {
-                    auto [usedSizeOfA, usedSizeOfC] = sizeFlexible(
-                        outerMaxContentSizeOfA,
-                        outerMaxContentSizeOfC,
-                        outerMaxContentSizeOfA,
-                        outerMaxContentSizeOfC
-                    );
-                    varDim(items.a->size) = usedSizeOfA;
-                    varDim(items.c->size) = usedSizeOfC;
-                } else {
-                    // 2. Otherwise if the sum of the outer min-content widths is less than the available width,
-                    //    call that difference the flex space calculate each box’s flex factor as proportional
-                    //    to its max-content width minus min-content width, and set its used outer width to:
-                    //    min-content width + flex space × flex factor ÷ ∑flex factors
-                    Au outerMinContentSizeOfA = varDim(items.a->minContentSize()) + marginsA;
-                    Au outerMinContentSizeOfC = varDim(items.c->minContentSize()) + marginsC;
-                    if (outerMinContentSizeOfA + outerMinContentSizeOfC <= availableSize) {
-                        auto [usedSizeOfA, usedSizeOfC] = sizeFlexible(
-                            outerMinContentSizeOfA,
-                            outerMinContentSizeOfC,
-                            outerMaxContentSizeOfA - outerMinContentSizeOfA,
-                            outerMaxContentSizeOfC - outerMinContentSizeOfC
-                        );
-                        varDim(items.a->size) = usedSizeOfA;
-                        varDim(items.c->size) = usedSizeOfC;
-                    }
-
-                    // 3. Otherwise, calculate its outer size as in the previous case, but set each box’s flex
-                    //    factor as proportional to its outer min-content width.
-                    else {
-                        auto [usedSizeOfA, usedSizeOfC] = sizeFlexible(
-                            outerMinContentSizeOfA,
-                            outerMinContentSizeOfC,
-                            outerMinContentSizeOfA,
-                            outerMinContentSizeOfC
-                        );
-                        varDim(items.a->size) = usedSizeOfA;
-                        varDim(items.c->size) = usedSizeOfC;
-                    }
-                }
-            }
+            axisComponent(margins[0]->size, variableDimension) = outerSizes.v0 - margins[0]->metrics
         }
 
         // - If only one box has 'width: auto', its used width is resolved so that the sum of the
         //   outer widths equals available width.
-        else if (items.a and not items.c) {
-            Au autoSize = availableSize - sumInAxis(items.a->spacings.margin, variableDimension);
-            varDim(items.a->size) = varDim(items.a->specifiedSize).unwrapOr(autoSize);
-        } else if (items.c and not items.a) {
-            Au autoSize = availableSize - sumInAxis(items.c->spacings.margin, variableDimension);
-            varDim(items.c->size) = varDim(items.c->specifiedSize).unwrapOr(autoSize);
-        }
+        // else if (items.a and not items.c) {
+        //     Au autoSize = availableSize - sumInAxis(items.a->spacings.margin, variableDimension);
+        //     varDim(items.a->size) = varDim(items.a->specifiedSize).unwrapOr(autoSize);
+        // } else if (items.c and not items.a) {
+        //     Au autoSize = availableSize - sumInAxis(items.c->spacings.margin, variableDimension);
+        //     varDim(items.c->size) = varDim(items.c->specifiedSize).unwrapOr(autoSize);
+        // }
     }
 
     // If the middle box (B) is generated, determine the auto widths of A, B, and C as follows:
@@ -375,8 +291,6 @@ void _computePageMarginItemsVariableSize(PageMarginItems& items, Axis variableDi
         // 1. First, resolve any auto width of the middle box (B): Assume there are two boxes, B and AC,
         //    where each of AC’s dimensions is double the maximum of A and C. (This preserves B’s centering.)
         //    Distribute the space to these two boxes (B and the imaginary AC) as described for A and C above.
-        items.b->
-
     }
 }
 
