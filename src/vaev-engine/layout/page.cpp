@@ -106,15 +106,7 @@ InsetsAu computeBordersInPageContext(Style::ComputedValues const& style) {
     return res;
 }
 
-export struct PageMarginBoxGroup {
-    Axis variableDimension;
-    RectAu containingBlock;
-    Opt<Box&> start = NONE;
-    Opt<Box&> middle = NONE;
-    Opt<Box&> end = NONE;
-};
-
-export struct FlexibleMarginBoxInput {
+export struct MarginBoxFlexFitInput {
     Au outerMinContentSize;
     Au outerMaxContentSize;
     Opt<Au> outerSpecifiedSize;
@@ -156,11 +148,11 @@ export struct MarginBoxMetrics {
         };
     }
 
-    FlexibleMarginBoxInput flexibleMarginBoxInput(Axis axis) const {
+    MarginBoxFlexFitInput flexFitInput(Axis axis) const {
         auto paddingBorderSum = sumInAxis(spacings.padding, axis) + sumInAxis(spacings.borders, axis);
         auto marginSum = sumInAxis(spacings.margin, axis);
 
-        return FlexibleMarginBoxInput{
+        return MarginBoxFlexFitInput{
             .outerMinContentSize = along(minContentSize, axis) + paddingBorderSum + marginSum,
             .outerMaxContentSize = along(maxContentSize, axis) + paddingBorderSum + marginSum,
             .outerSpecifiedSize = along(specifiedSize, axis).map([&](Au x) {
@@ -170,7 +162,8 @@ export struct MarginBoxMetrics {
     }
 };
 
-Pair<Au> flexibleMarginBoxesOuterSizes(FlexibleMarginBoxInput a, FlexibleMarginBoxInput b, Au availableSpace) {
+// https://drafts.csswg.org/css-page/#flex-fit
+Pair<Au> marginBoxFlexFit(MarginBoxFlexFitInput a, MarginBoxFlexFitInput b, Au availableSpace) {
     if (a.outerSpecifiedSize and b.outerSpecifiedSize) {
         return {*a.outerSpecifiedSize, *b.outerSpecifiedSize};
     }
@@ -252,13 +245,14 @@ struct MarginBoxItem {
     Vec2Au position = {};
 };
 
+// https://drafts.csswg.org/css-page/#variable-auto-sizing
 void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis axis, Au availableSpace) {
     // If the middle box (B) is not generated, distribute the available width to A and C as follows:
     if (not items[1]) {
         if (items[0] and items[2]) {
-            auto outerSizes = flexibleMarginBoxesOuterSizes(
-                items[0]->metrics.flexibleMarginBoxInput(axis),
-                items[2]->metrics.flexibleMarginBoxInput(axis),
+            auto outerSizes = marginBoxFlexFit(
+                items[0]->metrics.flexFitInput(axis),
+                items[2]->metrics.flexFitInput(axis),
                 availableSpace
             );
 
@@ -289,28 +283,27 @@ void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis a
             return;
         }
 
-        FlexibleMarginBoxInput flexInputA = {};
-        if (items[0]) {
-            flexInputA = items[0]->metrics.flexibleMarginBoxInput(axis);
-        }
+        auto absent = MarginBoxFlexFitInput{
+            .outerMinContentSize = 0_au,
+            .outerMaxContentSize = 0_au,
+            .outerSpecifiedSize = Some(0_au),
+        };
 
-        FlexibleMarginBoxInput flexInputC = {};
-        if (items[2]) {
-            flexInputC = items[2]->metrics.flexibleMarginBoxInput(axis);
-        }
+        auto flexInputA = items[0] ? items[0]->metrics.flexFitInput(axis) : absent;
+        auto flexInputC = items[2] ? items[2]->metrics.flexFitInput(axis) : absent;
 
-        FlexibleMarginBoxInput imaginaryAC = {
+        MarginBoxFlexFitInput imaginaryAC = {
             .outerMinContentSize = max(flexInputA.outerMinContentSize, flexInputC.outerMinContentSize) * 2,
-            .outerMaxContentSize = max(flexInputA.outerMinContentSize, flexInputC.outerMinContentSize) * 2,
+            .outerMaxContentSize = max(flexInputA.outerMaxContentSize, flexInputC.outerMaxContentSize) * 2,
             .outerSpecifiedSize = NONE,
         };
 
         if (flexInputA.outerSpecifiedSize and flexInputC.outerSpecifiedSize) {
             imaginaryAC.outerSpecifiedSize = Some(max(*flexInputA.outerSpecifiedSize, *flexInputC.outerSpecifiedSize) * 2);
-        };
+        }
 
-        auto outerSizes = flexibleMarginBoxesOuterSizes(
-            items[1]->metrics.flexibleMarginBoxInput(axis),
+        auto outerSizes = marginBoxFlexFit(
+            items[1]->metrics.flexFitInput(axis),
             imaginaryAC,
             availableSpace
         );
@@ -332,19 +325,11 @@ void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis a
     }
 }
 
-void computeMarginBoxesFixedSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis axis, Au availableSpace) {
-    for (auto& item : items) {
-        if (not item)
-            continue;
-
-        logInfo("AvailableSpace: {}", availableSpace);
-
-        // FIXME: Should be revisited once proper auto margins are implemented.
-        along(item->size, axis) = along(item->metrics.specifiedSize, axis)
-                                      .unwrapOr(availableSpace - sumInAxis(item->metrics.spacings.margin, axis));
-
-        logInfo("Item size: {}", along(item->size, axis));
-    }
+// https://drafts.csswg.org/css-page/#fixed-sizing
+void computeMarginBoxFixedSize(MarginBoxItem& item, Axis axis, Au availableSpace) {
+    // FIXME: Should be revisited once proper auto margins are implemented.
+    along(item.size, axis) = along(item.metrics.specifiedSize, axis)
+                                 .unwrapOr(availableSpace - sumInAxis(item.metrics.spacings.margin, axis));
 }
 
 // https://drafts.csswg.org/css-page/#variable-position
@@ -381,7 +366,15 @@ void computeMarginBoxesPositions(Array<Opt<MarginBoxItem>, 3>& items, Axis varia
     }
 }
 
-export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup const& group) {
+export struct MarginBoxGroup {
+    Axis variableDimension;
+    RectAu containingBlock;
+    Opt<Box&> start = NONE;
+    Opt<Box&> middle = NONE;
+    Opt<Box&> end = NONE;
+};
+
+Array<Opt<Rc<Fragment>>, 3> layoutMargingBoxGroup(MarginBoxGroup const& group) {
     Array<Opt<MarginBoxItem>, 3> items = {};
     if (auto [box] = group.start)
         items[0] = Some(MarginBoxItem{
@@ -405,11 +398,16 @@ export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup 
         along(group.containingBlock.size(), group.variableDimension)
     );
 
-    computeMarginBoxesFixedSizes(
-        items,
-        flipAxis(group.variableDimension),
-        along(group.containingBlock.size(), flipAxis(group.variableDimension))
-    );
+    for (auto& item : items) {
+        if (not item)
+            continue;
+
+        computeMarginBoxFixedSize(
+            *item,
+            flipAxis(group.variableDimension),
+            along(group.containingBlock.size(), flipAxis(group.variableDimension))
+        );
+    }
 
     computeMarginBoxesPositions(items, group.variableDimension, group.containingBlock);
 
@@ -436,7 +434,6 @@ export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup 
                 // TODO: Investigate if those are correct.
                 .availableSpace = group.containingBlock.size(),
                 .containingBlock = group.containingBlock.size(),
-                // .pageNumber = 0,
             }
         );
 
@@ -446,29 +443,183 @@ export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup 
     return fragments;
 }
 
-//
-// auto resolveMarginBoxAutoWidths(Opt<MarginBoxConstants const&> start, Opt<MarginBoxConstants const&> end) {
-// }
-//
-// // https://drafts.csswg.org/css-page/#variable-auto-sizing
-// Tuple<Au, Au, Au> resolveAutoWidthsForPageMargin(Opt<Au> start, Opt<Au> middle, Opt<Au> end, Au availableWidth) {
-//     Au startWidth = 0_au;
-//     Au middleWidth = 0_au;
-//     Au endWidth = 0_au;
-//
-//     // If the middle box (B) is not generated, distribute the available width to A and C as follows:
-//     if (not middle) {
-//         // - If only one box has 'width: auto', its used width is resolved so that the sum of the
-//         //   outer widths equals available width.
-//         if (auto size = start; size and not end) {
-//             startWidth = *size;
-//         } else if (auto size = end; size and not start) {
-//             endWidth = *size;
-//         } else {
-//         }
-//     }
-//
-//     return {startWidth, middleWidth, endWidth};
-// }
+Rc<Fragment> layoutCornerMarginBox(Box& box, RectAu containingBlock) {
+    auto fragmentainer = Fragmentainer{};
+
+    auto item = MarginBoxItem{
+        .box = box,
+        .metrics = MarginBoxMetrics::build(box, Axis::HORIZONTAL, containingBlock.size()),
+    };
+
+    computeMarginBoxFixedSize(item, Axis::HORIZONTAL, containingBlock.width);
+    computeMarginBoxFixedSize(item, Axis::VERTICAL, containingBlock.height);
+
+    item.position = containingBlock.shrink(item.metrics.spacings.margin).topStart();
+
+    return layoutBorderBox(
+        box,
+        {
+            .fragmentainer = Some(fragmentainer),
+            .generateFragment = true,
+            .usedSpacings = item.metrics.spacings,
+            .knownSize = {
+                Some(item.size.width),
+                Some(item.size.height),
+            },
+            .position = item.position,
+            // TODO: Investigate if those are correct.
+            .availableSpace = containingBlock.size(),
+            .containingBlock = containingBlock.size(),
+        }
+    ).fragment.expect();
+}
+
+export Yield<Rc<Fragment>> layoutPageMarginBoxes(Box& pageBox, RectAu pageRect, RectAu contentRect) {
+    MarginBoxGroup top = {
+        .variableDimension = Axis::HORIZONTAL,
+        .containingBlock = RectAu::fromTwoPoint(
+            Vec2Au{contentRect.start(), pageRect.top()},
+            contentRect.topEnd()
+        ),
+    };
+
+    MarginBoxGroup right = {
+        .variableDimension = Axis::VERTICAL,
+        .containingBlock = RectAu::fromTwoPoint(
+            contentRect.topEnd(),
+            Vec2Au{pageRect.end(), contentRect.bottom()}
+        ),
+    };
+
+    MarginBoxGroup bottom = {
+        .variableDimension = Axis::HORIZONTAL,
+        .containingBlock = RectAu::fromTwoPoint(
+            contentRect.bottomStart(),
+            Vec2Au{contentRect.end(), pageRect.bottom()}
+        ),
+    };
+
+    MarginBoxGroup left = {
+        .variableDimension = Axis::VERTICAL,
+        .containingBlock = RectAu::fromTwoPoint(
+            Vec2Au{pageRect.start(), contentRect.top()},
+            contentRect.bottomStart()
+        ),
+    };
+
+    Opt<Box&> topLeftCorner = NONE;
+    Opt<Box&> topRightCorner = NONE;
+    Opt<Box&> bottomRightCorner = NONE;
+    Opt<Box&> bottomLeftCorner = NONE;
+
+    for (auto& child : pageBox.children()) {
+        if (not child.origin->is<Gc::Ref<Dom::PseudoElement>>())
+            continue;
+
+        auto pseudo = child.origin->expect<Gc::Ref<Dom::PseudoElement>>();
+
+        if (pseudo->type == "::-vaev-top-left-corner"_sym) {
+            topLeftCorner = Some(child);
+        } else if (pseudo->type == "::-vaev-top-left"_sym) {
+            top.start = Some(child);
+        } else if (pseudo->type == "::-vaev-top-center"_sym) {
+            top.middle = Some(child);
+        } else if (pseudo->type == "::-vaev-top-right"_sym) {
+            top.end = Some(child);
+        } else if (pseudo->type == "::-vaev-top-right-corner"_sym) {
+            topRightCorner = Some(child);
+        } else if (pseudo->type == "::-vaev-right-top"_sym) {
+            right.start = Some(child);
+        } else if (pseudo->type == "::-vaev-right-middle"_sym) {
+            right.middle = Some(child);
+        } else if (pseudo->type == "::-vaev-right-bottom"_sym) {
+            right.end = Some(child);
+        } else if (pseudo->type == "::-vaev-bottom-right-corner"_sym) {
+            bottomRightCorner = Some(child);
+        } else if (pseudo->type == "::-vaev-bottom-right"_sym) {
+            bottom.end = Some(child);
+        } else if (pseudo->type == "::-vaev-bottom-center"_sym) {
+            bottom.middle = Some(child);
+        } else if (pseudo->type == "::-vaev-bottom-left"_sym) {
+            bottom.start = Some(child);
+        } else if (pseudo->type == "::-vaev-bottom-left-corner"_sym) {
+            bottomLeftCorner = Some(child);
+        } else if (pseudo->type == "::-vaev-left-bottom"_sym) {
+            left.end = Some(child);
+        } else if (pseudo->type == "::-vaev-left-middle"_sym) {
+            left.middle = Some(child);
+        } else if (pseudo->type == "::-vaev-left-top"_sym) {
+            left.start = Some(child);
+        }
+    }
+
+    // https://drafts.csswg.org/css-page/#painting
+    // The default painting order, or CSS2.1 Appendix E "tree order", of page-margin boxes with respect
+    // to each other is as follows:
+
+    // 1. @top-left-corner
+    if (topLeftCorner)
+        co_yield layoutCornerMarginBox(
+            *topLeftCorner,
+            RectAu::fromTwoPoint(pageRect.topStart(), contentRect.topStart())
+        );
+
+    // 2. @top-left
+    // 3. @top-center
+    // 4. @top-right
+    for (auto frag : layoutMargingBoxGroup(top)) {
+        if (not frag)
+            continue;
+        co_yield *frag;
+    }
+
+    // 5. @top-right-corner
+    if (topRightCorner)
+        co_yield layoutCornerMarginBox(
+            *topRightCorner,
+            RectAu::fromTwoPoint(pageRect.topEnd(), contentRect.topEnd())
+        );
+
+    // 6. @right-top
+    // 7. @right-middle
+    // 8. @right-bottom
+    for (auto frag : layoutMargingBoxGroup(right)) {
+        if (not frag)
+            continue;
+        co_yield *frag;
+    }
+
+    // 9. @bottom-right-corner
+    if (bottomRightCorner)
+        co_yield layoutCornerMarginBox(
+            *bottomRightCorner,
+            RectAu::fromTwoPoint(pageRect.bottomEnd(), contentRect.bottomEnd())
+        );
+
+    // 10. @bottom-right
+    // 11. @bottom-center
+    // 12. @bottom-left
+    for (auto frag : layoutMargingBoxGroup(bottom)) {
+        if (not frag)
+            continue;
+        co_yield *frag;
+    }
+
+    // 9. @bottom-left-corner
+    if (bottomLeftCorner)
+        co_yield layoutCornerMarginBox(
+            *bottomLeftCorner,
+            RectAu::fromTwoPoint(pageRect.bottomStart(), contentRect.bottomStart())
+        );
+
+    // 14. @left-bottom
+    // 15. @left-middle
+    // 16. @left-top
+    for (auto frag : layoutMargingBoxGroup(left)) {
+        if (not frag)
+            continue;
+        co_yield *frag;
+    }
+}
 
 } // namespace Vaev::Layout

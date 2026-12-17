@@ -273,8 +273,6 @@ export struct WebView {
 
                 auto pageBoxTree = makeRc<Layout::Box>(Layout::buildElement(infos.element));
 
-                logInfo("{}", pageBoxTree);
-
                 auto rootFrag = Layout::FragmentBuilder{*pageBoxTree}.buildBox(
                     infos.pageContent.topStart(),
                     infos.pageContent.size(),
@@ -283,87 +281,12 @@ export struct WebView {
                 auto stacking = makeRc<Paint::StackingContext>(rootFrag);
 
                 auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
-
                 stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, contentStacking);
 
-                auto pageRect = Layout::RectAu{infos.pageSize};
-
-                Layout::PageMarginBoxGroup marginsTop = {
-                    .variableDimension = Layout::Axis::HORIZONTAL,
-                    .containingBlock = Layout::RectAu::fromTwoPoint(
-                        infos.pageContent.topStart(),
-                        Layout::Vec2Au{infos.pageContent.end(), pageRect.start()}
-                    ),
-                };
-
-                Layout::PageMarginBoxGroup marginsLeft = {
-                    .variableDimension = Layout::Axis::VERTICAL,
-                    .containingBlock = {}
-                };
-
-                Layout::PageMarginBoxGroup marginsRight = {
-                    .variableDimension = Layout::Axis::HORIZONTAL,
-                    .containingBlock = {}
-                };
-                Layout::PageMarginBoxGroup marginsBottom = {
-                    .variableDimension = Layout::Axis::VERTICAL,
-                    .containingBlock = {}
-                };
-
-                Opt<Layout::Box&> cornerTopLeft = NONE;
-                Opt<Layout::Box&> cornerTopRight = NONE;
-                Opt<Layout::Box&> cornerBottomRight = NONE;
-                Opt<Layout::Box&> cornerBottomLeft = NONE;
-
-                for (auto& child : pageBoxTree->children()) {
-                    if (not child.origin->is<Gc::Ref<Dom::PseudoElement>>())
-                        continue;
-
-                    auto pseudo = child.origin->expect<Gc::Ref<Dom::PseudoElement>>();
-
-                    if (pseudo->type == "::-vaev-top-left-corner"_sym) {
-                        cornerTopLeft = Some(child);
-                    } else if (pseudo->type == "::-vaev-top-left"_sym) {
-                        marginsTop.start = Some(child);
-                    } else if (pseudo->type == "::-vaev-top-center"_sym) {
-                        marginsTop.middle = Some(child);
-                    } else if (pseudo->type == "::-vaev-top-right"_sym) {
-                        marginsTop.end = Some(child);
-                    } else if (pseudo->type == "::-vaev-top-right-corner"_sym) {
-                        cornerTopRight = Some(child);
-                    } else if (pseudo->type == "::-vaev-right-top"_sym) {
-                        marginsRight.start = Some(child);
-                    } else if (pseudo->type == "::-vaev-right-middle"_sym) {
-                        marginsRight.middle = Some(child);
-                    } else if (pseudo->type == "::-vaev-right-bottom"_sym) {
-                        marginsRight.end = Some(child);
-                    } else if (pseudo->type == "::-vaev-bottom-right-corner"_sym) {
-                        cornerBottomRight = Some(child);
-                    } else if (pseudo->type == "::-vaev-bottom-right"_sym) {
-                        marginsBottom.end = Some(child);
-                    } else if (pseudo->type == "::-vaev-bottom-center"_sym) {
-                        marginsBottom.middle = Some(child);
-                    } else if (pseudo->type == "::-vaev-bottom-left"_sym) {
-                        marginsBottom.start = Some(child);
-                    } else if (pseudo->type == "::-vaev-bottom-left-corner"_sym) {
-                        cornerBottomLeft = Some(child);
-                    } else if (pseudo->type == "::-vaev-left-bottom"_sym) {
-                        marginsLeft.end = Some(child);
-                    } else if (pseudo->type == "::-vaev-left-middle"_sym) {
-                        marginsLeft.middle = Some(child);
-                    } else if (pseudo->type == "::-vaev-left-top"_sym) {
-                        marginsLeft.start = Some(child);
-                    }
-                }
-
-                for (auto frag : Layout::layoutPageMargingBoxGroup(marginsTop)) {
-                    if (not frag)
-                        continue;
-
-                    auto marginBoxStacking = Paint::StackingContext::establishStackingContext(*frag);
+                for (auto const& frag : Layout::layoutPageMarginBoxes(*pageBoxTree, infos.pageSize, infos.pageContent)) {
+                    auto marginBoxStacking = Paint::StackingContext::establishStackingContext(frag);
                     stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginBoxStacking);
                 }
-
 
                 _renderResults.pushBack(RenderResult{
                     .fragments = *output.fragment,
