@@ -394,8 +394,8 @@ export struct WebView {
                 auto stacking = makeRc<Paint::StackingContext>(rootFrag);
 
                 auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
+                contentStacking->canvasArea = Some(infos.pageContent.cast<f64>());
                 stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, contentStacking);
-                stacking->canvasArea = Some(infos.pageContent.cast<f64>());
 
                 if (auto& [tree] = headerBoxTree) {
                     auto size = decorationSize(infos.pageArea.size(), *tree, headerSizeMemo);
