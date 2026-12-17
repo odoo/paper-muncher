@@ -288,10 +288,27 @@ export struct WebView {
 
                 auto pageRect = Layout::RectAu{infos.pageSize};
 
-                Layout::PageMarginBoxGroup marginsTop = {.variableDimension = Layout::Axis::INLINE};
-                Layout::PageMarginBoxGroup marginsLeft = {.variableDimension = Layout::Axis::VERTICAL};
-                Layout::PageMarginBoxGroup marginsRight = {.variableDimension = Layout::Axis::INLINE};
-                Layout::PageMarginBoxGroup marginsBottom = {.variableDimension = Layout::Axis::VERTICAL};
+                Layout::PageMarginBoxGroup marginsTop = {
+                    .variableDimension = Layout::Axis::HORIZONTAL,
+                    .containingBlock = Layout::RectAu::fromTwoPoint(
+                        infos.pageContent.topStart(),
+                        Layout::Vec2Au{infos.pageContent.end(), pageRect.start()}
+                    ),
+                };
+
+                Layout::PageMarginBoxGroup marginsLeft = {
+                    .variableDimension = Layout::Axis::VERTICAL,
+                    .containingBlock = {}
+                };
+
+                Layout::PageMarginBoxGroup marginsRight = {
+                    .variableDimension = Layout::Axis::HORIZONTAL,
+                    .containingBlock = {}
+                };
+                Layout::PageMarginBoxGroup marginsBottom = {
+                    .variableDimension = Layout::Axis::VERTICAL,
+                    .containingBlock = {}
+                };
 
                 Opt<Layout::Box&> cornerTopLeft = NONE;
                 Opt<Layout::Box&> cornerTopRight = NONE;
@@ -339,65 +356,14 @@ export struct WebView {
                     }
                 }
 
-                for (auto& child : pageBoxTree->children()) {
-                    logInfo("child origin: {}", child.origin);
-
-                    if (not child.origin->is<Gc::Ref<Dom::PseudoElement>>())
+                for (auto frag : Layout::layoutPageMargingBoxGroup(marginsTop)) {
+                    if (not frag)
                         continue;
 
-                    auto pseudo = child.origin->expect<Gc::Ref<Dom::PseudoElement>>();
-
-                    Layout::RectAu containingBlock = {};
-                    Layout::Side side;
-
-                    if (pseudo->type == "::-vaev-top-left-corner"_sym) {
-                        containingBlock = Layout::RectAu::fromTwoPoint(pageRect.topStart(), infos.pageContent.topStart());
-                        side = Layout::Side::TOP;
-                    } else if (pseudo->type == "::-vaev-top-center"_sym) {
-                        auto p1 = infos.pageContent.topStart();
-                        auto p2 = Layout::Vec2Au{infos.pageContent.end(), pageRect.start()};
-                        containingBlock = Layout::RectAu::fromTwoPoint(p1, p2);
-                        side = Layout::Side::TOP;
-                    } else if (pseudo->type == "::-vaev-top-right-corner"_sym) {
-                        containingBlock = Layout::RectAu::fromTwoPoint(pageRect.topEnd(), infos.pageContent.topEnd());
-                        side = Layout::Side::TOP;
-                    } else {
-                        continue;
-                    }
-
-                    logInfo("cb: {}", containingBlock);
-
-                    auto usedSpacings = Layout::UsedSpacings{
-                        .padding = Layout::computePaddingsInPageContext(*child.style, containingBlock.size()),
-                        .borders = Layout::computeBordersInPageContext(*child.style),
-                        .margin = Layout::computeMarginsForPageMarginBox(*child.style, side, containingBlock.size()),
-                    };
-
-                    auto marginContent = containingBlock.shrink(usedSpacings.margin).shrink(usedSpacings.padding).shrink(usedSpacings.borders);
-
-                    auto marginFragmentainer = Layout::Fragmentainer{};
-                    auto marginOutput = Layout::layoutContentBox(
-                        child,
-                        {
-                            .fragmentainer = Some(marginFragmentainer),
-                            .generateFragment = true,
-                            .usedSpacings = usedSpacings,
-                            .knownSize = {
-                                Some(marginContent.width),
-                                Some(marginContent.height),
-                            },
-                            .position = marginContent.topStart(),
-                            // TODO: Investigate if those are correct.
-                            .availableSpace = containingBlock.size(),
-                            .containingBlock = containingBlock.size(),
-                            .pageNumber = i + 1,
-                        }
-                    );
-
-                    auto marginStacking = Paint::StackingContext::establishStackingContext(marginOutput.fragment.expect());
-
-                    stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginStacking);
+                    auto marginBoxStacking = Paint::StackingContext::establishStackingContext(*frag);
+                    stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginBoxStacking);
                 }
+
 
                 _renderResults.pushBack(RenderResult{
                     .fragments = *output.fragment,

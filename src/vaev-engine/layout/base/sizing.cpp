@@ -10,8 +10,16 @@ export constexpr Au INDEFINITE = Limits<Au>::MAX;
 
 export enum struct Axis {
     HORIZONTAL,
-    VERTICAL
+    VERTICAL,
 };
+
+Axis flipAxis(Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return Axis::VERTICAL;
+    } else {
+        return Axis::HORIZONTAL;
+    }
+}
 
 export template <typename T>
 T const& along(Math::Vec2<T> const& vec, Axis axis) {
@@ -37,6 +45,52 @@ T sumInAxis(Math::Insets<T> const& insets, Axis axis) {
         return insets.horizontal();
     } else {
         return insets.vertical();
+    }
+}
+
+export template <typename T>
+T startEdge(Math::Rect<T> const& rect, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return rect.start();
+    } else {
+        return rect.top();
+    }
+}
+
+export template <typename T>
+T endEdge(Math::Rect<T> const& rect, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return rect.top();
+    } else {
+        return rect.bottom();
+    }
+}
+
+export template <typename T>
+T startInset(Math::Insets<T> const& insets, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return insets.start;
+    } else {
+        return insets.top;
+    }
+}
+
+export template <typename T>
+T endInset(Math::Insets<T> const& insets, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return insets.end;
+    } else {
+        return insets.bottom;
+    }
+}
+
+
+export template <typename T>
+T endEdge(Math::Insets<T> const& insets, Axis axis) {
+    if (axis == Axis::HORIZONTAL) {
+        return insets.end();
+    } else {
+        return insets.bottom();
     }
 }
 
