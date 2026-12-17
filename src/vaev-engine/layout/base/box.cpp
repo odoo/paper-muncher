@@ -122,6 +122,11 @@ struct Box : Meta::NoCopy {
             return false;
 
         auto el = origin->expect<Gc::Ref<Dom::Element>>();
+
+        // FIXME: Is it the right place?
+        if (el->qualifiedName == NonStandard::PAGE_TAG)
+            return true;
+
         auto doc = el->ownerDocument();
         if (not doc)
             return false;

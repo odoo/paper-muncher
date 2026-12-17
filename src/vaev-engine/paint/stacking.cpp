@@ -103,6 +103,7 @@ export struct StackingContext {
 
     Rc<Layout::Fragment> fragment;
     Vec<Layer> layers = {};
+    Opt<Math::Rectf> canvasArea = {};
     bool sorted = false;
 
     StackingContext(Rc<Layout::Fragment> fragment)
@@ -272,7 +273,7 @@ export struct StackingContext {
 
         // 4. If root is a block-level box, paint a block’s decorations given root and canvas.
         if (fragment->style().visibility != Keywords::HIDDEN)
-            fragment->paintDecoration(g);
+            fragment->paintDecoration(g, canvasArea);
 
         for (auto& e : layers) {
             // 5. positioned descendants with negative (non-zero) z-index values

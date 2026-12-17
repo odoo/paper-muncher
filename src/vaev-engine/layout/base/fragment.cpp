@@ -138,7 +138,7 @@ export struct Fragment {
     }
 
     // https://drafts.csswg.org/css-position-4/#paint-a-blocks-decorations
-    virtual void paintDecoration([[maybe_unused]] Gfx::Canvas& g) {}
+    virtual void paintDecoration([[maybe_unused]] Gfx::Canvas& g, [[maybe_unused]] Opt<Math::Rectf> canvasArea = NONE) {}
 
     // 8. Otherwise
     // https://drafts.csswg.org/css-position-4/#paint-a-stacking-context
@@ -672,7 +672,7 @@ export struct BoxFragment : Fragment {
     }
 
     // https://drafts.csswg.org/css-position-4/#paint-a-blocks-decorations
-    void paintDecoration(Gfx::Canvas& g) override {
+    void paintDecoration(Gfx::Canvas& g, Opt<Math::Rectf> canvasArea) override {
         auto const& background = style().backgrounds;
 
         auto color = Style::resolve(background->color, style().color);
@@ -684,7 +684,15 @@ export struct BoxFragment : Fragment {
             // NOTE: Clearing the canvas is only sound for an opaque background,
             //       a translucent one must be blended with what is underneath.
             if (originatingBox().isRootElementPrincipalBox() and color.alpha == 255) {
-                g.clear(color);
+                if (auto const& [area] = canvasArea) {
+                    g.fillStyle(color);
+                    g.fill(area);
+                } else if (color.alpha == 255) {
+                    g.clear(color);
+                } else {
+                    g.fillStyle(color);
+                    g.fill(marginBox().cast<f64>());
+                }
             } else {
                 g.fillStyle(color);
                 g.fill(bound, radii);

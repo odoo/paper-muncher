@@ -125,14 +125,7 @@ export struct WebView {
         if (not _document)
             co_return Error::other("document is not loaded");
 
-
         _document->pageContext.footer = co_trya$(
-            Loader::fetchDocumentAsync(
-                _heap, *_loader, url, ct
-            )
-        );
-
-        _document->pageContext.header = co_trya$(
             Loader::fetchDocumentAsync(
                 _heap, *_loader, url, ct
             )
@@ -402,15 +395,18 @@ export struct WebView {
 
                 auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
                 stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, contentStacking);
+                stacking->canvasArea = Some(infos.pageContent.cast<f64>());
 
                 if (auto& [tree] = headerBoxTree) {
+                    auto size = decorationSize(infos.pageArea.size(), *tree, headerSizeMemo);
+
                     Layout::Fragmentainer fragmentainer;
                     auto headerOut = Layout::layoutRoot(
                         *tree,
                         {
                             .fragmentainer = Some(fragmentainer),
                             .generateFragment = true,
-                            .knownSize = {Some(infos.pageArea.width), NONE},
+                            .knownSize = {Some(size.width), Some(size.height)},
                             .position = infos.pageArea.topStart(),
                             .availableSpace = {infos.pageArea.width, 0_au},
                             .containingBlock = infos.pageArea.size(),
@@ -418,29 +414,32 @@ export struct WebView {
                     );
 
                     auto headerStacking = Paint::StackingContext::establishStackingContext(headerOut.fragment.expect());
+                    headerStacking->canvasArea = Some(Layout::RectAu{infos.pageArea.topStart(), size}.cast<f64>());
                     stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, headerStacking);
                 }
 
                 if (auto& [tree] = footerBoxTree) {
-                    Layout::Fragmentainer fragmentainer;
+                    auto size = decorationSize(infos.pageArea.size(), *tree, footerSizeMemo);
 
+                    Layout::Fragmentainer fragmentainer;
                     auto footerOut = Layout::layoutRoot(
                         *tree,
                         {
                             .fragmentainer = Some(fragmentainer),
                             .generateFragment = true,
-                            .knownSize = {Some(infos.pageArea.width), NONE},
-                            .position = infos.pageContent.bottomEnd(),
+                            .knownSize = {Some(size.width), Some(size.height)},
+                            .position = infos.pageContent.bottomStart(),
                             .availableSpace = {infos.pageArea.width, 0_au},
                             .containingBlock = infos.pageArea.size(),
                         }
                     );
 
                     auto footerStacking = Paint::StackingContext::establishStackingContext(footerOut.fragment.expect());
+                    footerStacking->canvasArea = Some(Layout::RectAu{infos.pageArea.bottomStart(), size}.cast<f64>());
                     stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, footerStacking);
                 }
 
-                for (auto const& frag : Layout::layoutPageMarginBoxes(*pageBoxTree, infos.pageSize, infos.pageContent)) {
+                for (auto const& frag : Layout::layoutPageMarginBoxes(*pageBoxTree, infos.pageSize, infos.pageArea)) {
                     auto marginBoxStacking = Paint::StackingContext::establishStackingContext(frag);
                     stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginBoxStacking);
                 }
