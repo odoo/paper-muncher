@@ -28,6 +28,8 @@ export struct RenderResult {
     Rc<Paint::StackingContext> stacking;
     Layout::Vec2Au viewport;
     Opt<Rc<Layout::Box>> pageBoxTree = NONE;
+    Opt<Rc<Layout::Box>> headerBoxTree = NONE;
+    Opt<Rc<Layout::Box>> footerBoxTree = NONE;
 };
 
 export struct WebView {
@@ -93,6 +95,65 @@ export struct WebView {
         co_return Ok();
     }
 
+    Async::Task<> loadHeaderAsync(Ref::Url url, Async::CancellationToken ct) {
+        if (not _document)
+            co_return Error::other("document is not loaded");
+
+        _document->pageContext.header = co_trya$(
+            Loader::fetchDocumentAsync(
+                _heap, *_loader, url, ct
+            )
+        );
+
+        Style::Computer computer{
+            {Style::Computer::MPC, Style::Computer::ANCESTOR_FILTER},
+            _heap,
+            _area,
+            _prefs,
+            _document->pageContext.header->registeredPropertySet,
+            *_document->pageContext.header->styleSheets,
+            _document->pageContext.header->fontDatabase,
+        };
+        computer.build();
+        computer.styleDocument(*_document->pageContext.header, _initialCounterSet);
+
+        invalidateRender();
+        co_return Ok();
+    }
+
+    Async::Task<> loadFooterAsync(Ref::Url url, Async::CancellationToken ct) {
+        if (not _document)
+            co_return Error::other("document is not loaded");
+
+
+        _document->pageContext.footer = co_trya$(
+            Loader::fetchDocumentAsync(
+                _heap, *_loader, url, ct
+            )
+        );
+
+        _document->pageContext.header = co_trya$(
+            Loader::fetchDocumentAsync(
+                _heap, *_loader, url, ct
+            )
+        );
+
+        Style::Computer computer{
+            {Style::Computer::MPC, Style::Computer::ANCESTOR_FILTER},
+            _heap,
+            _area,
+            _prefs,
+            _document->pageContext.footer->registeredPropertySet,
+            *_document->pageContext.footer->styleSheets,
+            _document->pageContext.footer->fontDatabase,
+        };
+        computer.build();
+        computer.styleDocument(*_document->pageContext.footer, _initialCounterSet);
+
+        invalidateRender();
+        co_return Ok();
+    }
+
     [[clang::coro_wrapper]]
     Async::Task<> refreshAsync(Async::CancellationToken ct) {
         return loadLocationAsync(document()->url(), Ref::Uti::PUBLIC_OPEN, ct);
@@ -146,6 +207,38 @@ export struct WebView {
         } else {
             auto doc = _heap.alloc<Dom::DocumentFragment>();
 
+            Map<Layout::Vec2Au, Layout::Vec2Au> headerSizeMemo;
+            Map<Layout::Vec2Au, Layout::Vec2Au> footerSizeMemo;
+
+            Opt<Rc<Layout::Box>> headerBoxTree = NONE;
+            if (_document->pageContext.header)
+                headerBoxTree = Some(makeRc<Layout::Box>(Layout::buildDocument(_document->pageContext.header.upgrade())));
+
+            Opt<Rc<Layout::Box>> footerBoxTree = NONE;
+            if (_document->pageContext.footer)
+                footerBoxTree = Some(makeRc<Layout::Box>(Layout::buildDocument(_document->pageContext.footer.upgrade())));
+
+            auto const decorationSize = [](Math::Vec2Au pageArea, Layout::Box& tree, Map<Math::Vec2Au, Layout::Vec2Au>& cache) -> Math::Vec2Au {
+                if (auto [size] = cache.lookup(pageArea.width)) {
+                    return size;
+                }
+
+                Layout::Fragmentainer fragmentainer;
+                auto layout = Layout::layoutRoot(
+                    tree,
+                    {
+                        .fragmentainer = Some(fragmentainer),
+                        .generateFragment = false,
+                        .knownSize = {Some(pageArea.width), NONE},
+                        .availableSpace = {pageArea.width, 0_au},
+                        .containingBlock = pageArea,
+                    }
+                );
+
+                cache.put(pageArea, layout.size);
+                return layout.size;
+            };
+
             Style::Computer computer{
                 {},
                 _heap,
@@ -161,6 +254,7 @@ export struct WebView {
                 Gc::Ref<Dom::Element> element;
                 Layout::Breakpoint breakpoint;
                 Layout::RectAu pageContent;
+                Layout::RectAu pageArea;
                 Layout::Vec2Au pageSize;
                 Layout::UsedSpacings usedSpacings;
             };
@@ -203,9 +297,17 @@ export struct WebView {
                     .margin = margins,
                 };
 
-                auto pageContent = Layout::RectAu{pageSize}.shrink(margins).shrink(paddings).shrink(borders);
-                auto fragmentainer = Layout::Fragmentainer{pageContent.height, pageContent.top()};
+                auto pageArea = Layout::RectAu{pageSize}.shrink(margins).shrink(paddings).shrink(borders);
 
+                auto headerFooterInsets = Layout::InsetsAu{};
+                if (auto& [tree] = headerBoxTree)
+                    headerFooterInsets.top = decorationSize(pageArea.size(), *tree, headerSizeMemo).height;
+                if (auto& [tree] = footerBoxTree)
+                    headerFooterInsets.bottom = decorationSize(pageArea.size(), *tree, footerSizeMemo).height;
+
+                auto pageContent = pageArea.shrink(headerFooterInsets);
+
+                auto fragmentainer = Layout::Fragmentainer{pageArea.height, pageArea.top()};
                 fragmentainer.enterDiscovery();
 
                 auto outDiscovery = Layout::layoutRoot(
@@ -238,6 +340,7 @@ export struct WebView {
                     .element = pageEl,
                     .breakpoint = std::move(breakpoint),
                     .pageContent = pageContent,
+                    .pageArea = pageArea,
                     .pageSize = pageSize,
                     .usedSpacings = usedSpacings,
                 });
@@ -300,6 +403,43 @@ export struct WebView {
                 auto contentStacking = Paint::StackingContext::establishStackingContext(output.fragment.expect());
                 stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, contentStacking);
 
+                if (auto& [tree] = headerBoxTree) {
+                    Layout::Fragmentainer fragmentainer;
+                    auto headerOut = Layout::layoutRoot(
+                        *tree,
+                        {
+                            .fragmentainer = Some(fragmentainer),
+                            .generateFragment = true,
+                            .knownSize = {Some(infos.pageArea.width), NONE},
+                            .position = infos.pageArea.topStart(),
+                            .availableSpace = {infos.pageArea.width, 0_au},
+                            .containingBlock = infos.pageArea.size(),
+                        }
+                    );
+
+                    auto headerStacking = Paint::StackingContext::establishStackingContext(headerOut.fragment.expect());
+                    stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, headerStacking);
+                }
+
+                if (auto& [tree] = footerBoxTree) {
+                    Layout::Fragmentainer fragmentainer;
+
+                    auto footerOut = Layout::layoutRoot(
+                        *tree,
+                        {
+                            .fragmentainer = Some(fragmentainer),
+                            .generateFragment = true,
+                            .knownSize = {Some(infos.pageArea.width), NONE},
+                            .position = infos.pageContent.bottomEnd(),
+                            .availableSpace = {infos.pageArea.width, 0_au},
+                            .containingBlock = infos.pageArea.size(),
+                        }
+                    );
+
+                    auto footerStacking = Paint::StackingContext::establishStackingContext(footerOut.fragment.expect());
+                    stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, footerStacking);
+                }
+
                 for (auto const& frag : Layout::layoutPageMarginBoxes(*pageBoxTree, infos.pageSize, infos.pageContent)) {
                     auto marginBoxStacking = Paint::StackingContext::establishStackingContext(frag);
                     stacking->addStackingLayer(Paint::PaintingOrder::IN_FLOW, 0, marginBoxStacking);
@@ -310,6 +450,8 @@ export struct WebView {
                     .stacking = stacking,
                     .viewport = infos.pageSize,
                     .pageBoxTree = Some(pageBoxTree),
+                    .headerBoxTree = headerBoxTree,
+                    .footerBoxTree = footerBoxTree,
                 });
             }
 

@@ -65,6 +65,9 @@ export struct Document : Node {
         // Syntetic DOM fragment that reflects the current page structure if any.
         Gc::Ptr<DocumentFragment> dom = nullptr;
 
+        Gc::Ptr<Document> header = nullptr;
+        Gc::Ptr<Document> footer = nullptr;
+
         PageContext() {
             _styleSheets.add(Style::StyleSheet{});
         }

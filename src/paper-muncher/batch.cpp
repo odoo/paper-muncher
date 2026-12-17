@@ -257,6 +257,15 @@ Async::Task<> runSingleAsync(
         //
         // auto settings = options.derivePrintSettings();
 
+        if (auto const& [header] = item.header)
+            co_trya$(webview->loadHeaderAsync(header, ct));
+
+        if (auto const& [footer] = item.footer)
+            co_trya$(webview->loadFooterAsync(footer, ct));
+
+        auto sheet = co_trya$(loader->fetchStylesheetAsync(*webview->document(), "bundle://vaev-engine/wkhtmltopdf-polyfill.css"_url, Vaev::Style::Origin::USER_AGENT, ct));
+        webview->document()->styleSheets->add(std::move(sheet));
+
         auto area = options.deriveArea();
         webview->changeArea(area);
         webview->changePrefs(Vaev::Style::ViewerPrefs::forRender());
