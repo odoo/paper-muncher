@@ -4,24 +4,55 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"pmt/core"
 	"pmt/model"
 )
 
-// Terminal prints a run as plain text.
+// Terminal prints a run as text. On a terminal, it also shows each suite's
+// tests as they are counted.
 type Terminal struct {
-	out io.Writer
+	out   io.Writer
+	live  bool
+	start time.Time
+
+	// Live only.
+	mu    sync.Mutex  // guards the fields below and live, which tick uses too
+	lines []*progress // one per suite, in the order they started
+	drawn int         // how many lines the last frame drew
 }
+
+// progress is what the live line of a suite shows.
+type progress struct {
+	name                      string
+	start                     time.Time
+	count, passed, unexpected int
+	done                      string // the suite's final line, once it is done
+}
+
+var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 var _ core.Reporter = (*Terminal)(nil)
 
 // NewTerminal returns a Terminal that writes to out.
+// It is live when out is a terminal.
 func NewTerminal(out io.Writer) *Terminal {
-	return &Terminal{out: out}
+	return &Terminal{out: out, live: isTerminal(out)}
+}
+
+// isTerminal reports whether out is a terminal.
+func isTerminal(out io.Writer) bool {
+	file, ok := out.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // Start prints a header saying where the run happens.
@@ -38,16 +69,101 @@ func (t *Terminal) Start(info model.RunInfo) {
 		where = fmt.Sprintf("%s on %s%s  ", commit, info.Branch, dirty)
 	}
 	fmt.Fprintf(t.out, "pmt  %s%s/%s\n\n", where, info.OS, info.Arch)
+
+	t.start = info.StartedAt
+	if t.live {
+		go t.tick()
+	}
 }
 
-// SuiteStart does nothing: plain mode prints only whole suites.
-func (t *Terminal) SuiteStart(string) {}
+// tick draws the live lines until the run ends, also while no test finishes.
+func (t *Terminal) tick() {
+	for range time.Tick(100 * time.Millisecond) {
+		t.mu.Lock()
+		if !t.live {
+			t.mu.Unlock()
+			return
+		}
+		t.draw()
+		t.mu.Unlock()
+	}
+}
 
-// Add does nothing: plain mode prints only whole suites.
-func (t *Terminal) Add(model.Record) {}
+// SuiteStart shows the live line of the suite.
+func (t *Terminal) SuiteStart(name string) {
+	if !t.live {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.line(name)
+}
 
-// SuiteDone prints one line for the suite: its count, time and problems.
+// Add counts a record on the live line of its suite.
+func (t *Terminal) Add(record model.Record) {
+	if !t.live {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	line := t.line(record.Suite)
+	line.count++
+	if record.Actual == model.Pass {
+		line.passed++
+	}
+	if record.Mismatch() {
+		line.unexpected++
+	}
+}
+
+// SuiteDone prints the final line of the suite, or live, puts it in place of
+// the suite's live line.
 func (t *Terminal) SuiteDone(summary core.SuiteSummary) {
+	if !t.live {
+		fmt.Fprintln(t.out, suiteLine(summary))
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.line(summary.Name).done = suiteLine(summary)
+	t.draw()
+}
+
+// line returns the live line of a suite, a new one if it has none yet.
+func (t *Terminal) line(name string) *progress {
+	for _, line := range t.lines {
+		if line.name == name {
+			return line
+		}
+	}
+	line := &progress{name: name, start: time.Now()}
+	t.lines = append(t.lines, line)
+	return line
+}
+
+// draw writes every live line again, over the last frame.
+func (t *Terminal) draw() {
+	if t.drawn > 0 {
+		fmt.Fprintf(t.out, "\x1b[%dA", t.drawn) // cursor up to the first line
+	}
+	sign := spinner[int(time.Since(t.start)/(100*time.Millisecond))%len(spinner)]
+	for _, line := range t.lines {
+		text := line.done
+		if text == "" {
+			problems := ""
+			if line.unexpected > 0 {
+				problems = fmt.Sprintf("%d unexpected", line.unexpected)
+			}
+			text = statusLine(sign, line.name, line.count, line.passed, time.Since(line.start).Round(100*time.Millisecond), problems)
+		}
+		fmt.Fprintf(t.out, "\r\x1b[2K%s\n", text) // clear the line, then write it
+	}
+	t.drawn = len(t.lines)
+}
+
+// suiteLine is the line a suite gets once it is done: its count, time and
+// problems.
+func suiteLine(summary core.SuiteSummary) string {
 	symbol := "✓"
 	switch {
 	case len(summary.Errs) > 0:
@@ -59,16 +175,29 @@ func (t *Terminal) SuiteDone(summary core.SuiteSummary) {
 	for _, count := range summary.Counts {
 		total += count
 	}
-	took := summary.Duration.Round(100 * time.Millisecond)
-	fmt.Fprintf(t.out, "%s %-10s %d · %v", symbol, summary.Name, total, took)
-	if found := problems(summary); found != "" {
-		fmt.Fprintf(t.out, "  (%s)", found)
-	}
-	fmt.Fprintln(t.out)
+	return statusLine(symbol, summary.Name, total, summary.Counts[model.Pass], summary.Duration, problems(summary))
 }
 
-// Finish prints the errors and mismatches of every suite that had some.
+// statusLine is a suite's line, live or final:
+// "✓ reftest    837 · 93.5% pass · 2.813s  (2 unexpected)".
+func statusLine(sign, name string, count, passed int, took time.Duration, problems string) string {
+	line := fmt.Sprintf("%s %-18s %d · ", sign, name, count)
+	if count > 0 {
+		line += fmt.Sprintf("%.1f%% pass · ", 100*float64(passed)/float64(count))
+	}
+	line += took.Round(time.Millisecond).String()
+	if problems != "" {
+		line += "  (" + problems + ")"
+	}
+	return line
+}
+
+// Finish prints the errors and mismatches of every suite that had some, then
+// how long the whole run took.
 func (t *Terminal) Finish(suites []core.SuiteSummary) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.live = false // stops tick
 	for _, summary := range suites {
 		if len(summary.Errs) == 0 && len(summary.Mismatches) == 0 {
 			continue
@@ -83,6 +212,7 @@ func (t *Terminal) Finish(suites []core.SuiteSummary) error {
 		}
 		fmt.Fprintf(t.out, " └─ %s\n", last)
 	}
+	fmt.Fprintf(t.out, "\ntotal %v\n", time.Since(t.start).Round(time.Millisecond))
 	return nil
 }
 
