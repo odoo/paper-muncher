@@ -10,7 +10,6 @@ import Karm.Logger;
 import Karm.Math;
 
 import :dom.document;
-import :driver.print;
 import :layout;
 import :loader.loader;
 import :paint;
@@ -248,6 +247,24 @@ export struct WebView {
             }
 
             for (auto& [infos, i] : iter(pageInfos) | Index()) {
+                auto& counter = infos.element->counters;
+                counter.instantiateCounter(
+                    nullptr,
+                    {
+                        Style::CustomIdent{"page"_sym},
+                        false,
+                    },
+                    static_cast<i64>(i + 1)
+                );
+                counter.instantiateCounter(
+                    nullptr,
+                    {
+                        Style::CustomIdent{"pages"_sym},
+                        false,
+                    },
+                    static_cast<i64>(pageInfos.len())
+                );
+
                 auto fragmentainer = Layout::Fragmentainer{infos.pageContent.height, infos.pageContent.top()};
 
                 auto runningPositionMap = Layout::RunningPositionMap{};
