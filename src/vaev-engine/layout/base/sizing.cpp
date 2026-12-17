@@ -60,7 +60,7 @@ T startEdge(Math::Rect<T> const& rect, Axis axis) {
 export template <typename T>
 T endEdge(Math::Rect<T> const& rect, Axis axis) {
     if (axis == Axis::HORIZONTAL) {
-        return rect.top();
+        return rect.end();
     } else {
         return rect.bottom();
     }
@@ -81,16 +81,6 @@ T endInset(Math::Insets<T> const& insets, Axis axis) {
         return insets.end;
     } else {
         return insets.bottom;
-    }
-}
-
-
-export template <typename T>
-T endEdge(Math::Insets<T> const& insets, Axis axis) {
-    if (axis == Axis::HORIZONTAL) {
-        return insets.end();
-    } else {
-        return insets.bottom();
     }
 }
 

@@ -156,7 +156,7 @@ export struct MarginBoxMetrics {
         };
     }
 
-    FlexibleMarginBoxInput flexibleMarginBoxInput(Axis axis) {
+    FlexibleMarginBoxInput flexibleMarginBoxInput(Axis axis) const {
         auto paddingBorderSum = sumInAxis(spacings.padding, axis) + sumInAxis(spacings.borders, axis);
         auto marginSum = sumInAxis(spacings.margin, axis);
 
@@ -180,13 +180,13 @@ Pair<Au> flexibleMarginBoxesOuterSizes(FlexibleMarginBoxInput a, FlexibleMarginB
     if (auto size = a.outerSpecifiedSize; size and not b.outerSpecifiedSize) {
         return {
             *size,
-            availableSpace - *size
+            availableSpace - *size,
         };
     }
     if (auto size = b.outerSpecifiedSize; size and not a.outerSpecifiedSize) {
         return {
+            availableSpace - *size,
             *size,
-            availableSpace - *size
         };
     }
 
@@ -204,7 +204,7 @@ Pair<Au> flexibleMarginBoxesOuterSizes(FlexibleMarginBoxInput a, FlexibleMarginB
 
         return {
             outerSizeOfA,
-            availableSpace - outerSizeOfA
+            availableSpace - outerSizeOfA,
         };
     };
 
@@ -271,8 +271,7 @@ void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis a
         else if (items[0] and not items[2]) {
             Au autoSize = availableSpace - sumInAxis(items[0]->metrics.spacings.margin, axis);
             along(items[0]->size, axis) = along(items[0]->metrics.specifiedSize, axis).unwrapOr(autoSize);
-        }
-        else if (items[2] and not items[0]) {
+        } else if (items[2] and not items[0]) {
             Au autoSize = availableSpace - sumInAxis(items[2]->metrics.spacings.margin, axis);
             along(items[2]->size, axis) = along(items[2]->metrics.specifiedSize, axis).unwrapOr(autoSize);
         }
@@ -284,42 +283,31 @@ void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis a
         //    where each of AC’s dimensions is double the maximum of A and C. (This preserves B’s centering.)
         //    Distribute the space to these two boxes (B and the imaginary AC) as described for A and C above.
 
-        if (not items[0] and not items[1]) {
+        if (not items[0] and not items[2]) {
             Au autoSize = availableSpace - sumInAxis(items[1]->metrics.spacings.margin, axis);
             along(items[1]->size, axis) = along(items[1]->metrics.specifiedSize, axis).unwrapOr(autoSize);
             return;
         }
 
-        FlexibleMarginBoxInput imaginaryAC = {};
-        if (items[0] and items[2]) {
-            auto flexInputA = items[0]->metrics.flexibleMarginBoxInput(axis);
-            auto flexInputC = items[2]->metrics.flexibleMarginBoxInput(axis);
-
-            imaginaryAC.outerMinContentSize = max(
-                flexInputA.outerMinContentSize,
-                flexInputC.outerMinContentSize
-            );
-
-            imaginaryAC.outerMaxContentSize = max(
-                flexInputA.outerMaxContentSize,
-                flexInputC.outerMaxContentSize
-            );
-
-            if (flexInputA.outerSpecifiedSize and flexInputC.outerSpecifiedSize) {
-                imaginaryAC.outerSpecifiedSize = Some(max(
-                    *flexInputA.outerSpecifiedSize,
-                    *flexInputC.outerSpecifiedSize
-                ));
-            } else if (flexInputA.outerSpecifiedSize and not flexInputC.outerSpecifiedSize) {
-                imaginaryAC.outerSpecifiedSize = flexInputA.outerSpecifiedSize;
-            } else if (not flexInputA.outerSpecifiedSize and flexInputC.outerSpecifiedSize) {
-                imaginaryAC.outerSpecifiedSize = flexInputC.outerSpecifiedSize;
-            }
-        } else if (items[0] and not items[2]) {
-            imaginaryAC = items[0]->metrics.flexibleMarginBoxInput(axis);
-        } else if (not items[0] and items[2]) {
-            imaginaryAC = items[2]->metrics.flexibleMarginBoxInput(axis);
+        FlexibleMarginBoxInput flexInputA = {};
+        if (items[0]) {
+            flexInputA = items[0]->metrics.flexibleMarginBoxInput(axis);
         }
+
+        FlexibleMarginBoxInput flexInputC = {};
+        if (items[2]) {
+            flexInputC = items[2]->metrics.flexibleMarginBoxInput(axis);
+        }
+
+        FlexibleMarginBoxInput imaginaryAC = {
+            .outerMinContentSize = max(flexInputA.outerMinContentSize, flexInputC.outerMinContentSize) * 2,
+            .outerMaxContentSize = max(flexInputA.outerMinContentSize, flexInputC.outerMinContentSize) * 2,
+            .outerSpecifiedSize = NONE,
+        };
+
+        if (flexInputA.outerSpecifiedSize and flexInputC.outerSpecifiedSize) {
+            imaginaryAC.outerSpecifiedSize = Some(max(*flexInputA.outerSpecifiedSize, *flexInputC.outerSpecifiedSize) * 2);
+        };
 
         auto outerSizes = flexibleMarginBoxesOuterSizes(
             items[1]->metrics.flexibleMarginBoxInput(axis),
@@ -332,13 +320,15 @@ void computeMarginBoxesVariableSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis a
         // 2. Then, resolve any auto widths of the side boxes (A and C) by setting that box’s outer width to
         //    (available width − used outer widths of B) ÷ 2
 
-        Au autoSize = (availableSpace - outerSizes.v0) / 2;
+        Au autoOuterSize = (availableSpace - outerSizes.v0) / 2;
 
         if (auto& [a] = items[0])
-            along(a.size, axis) = along(a.metrics.specifiedSize, axis).unwrapOr(autoSize);
+            along(a.size, axis) = along(a.metrics.specifiedSize, axis)
+                                      .unwrapOr(autoOuterSize - sumInAxis(a.metrics.spacings.margin, axis));
 
         if (auto& [c] = items[2])
-            along(c.size, axis) = along(c.metrics.specifiedSize, axis).unwrapOr(autoSize);
+            along(c.size, axis) = along(c.metrics.specifiedSize, axis)
+                                      .unwrapOr(autoOuterSize - sumInAxis(c.metrics.spacings.margin, axis));
     }
 }
 
@@ -347,8 +337,13 @@ void computeMarginBoxesFixedSizes(Array<Opt<MarginBoxItem>, 3>& items, Axis axis
         if (not item)
             continue;
 
+        logInfo("AvailableSpace: {}", availableSpace);
+
         // FIXME: Should be revisited once proper auto margins are implemented.
-        along(item->size, axis) = availableSpace - sumInAxis(item->metrics.spacings.margin, axis);
+        along(item->size, axis) = along(item->metrics.specifiedSize, axis)
+                                      .unwrapOr(availableSpace - sumInAxis(item->metrics.spacings.margin, axis));
+
+        logInfo("Item size: {}", along(item->size, axis));
     }
 }
 
@@ -367,10 +362,10 @@ void computeMarginBoxesPositions(Array<Opt<MarginBoxItem>, 3>& items, Axis varia
 
     // The outer area of B is centered in the containing block.
     if (auto& [b] = items[1]) {
-        auto cbCenter = (endEdge(containingBlock, variableAxis) - startEdge(containingBlock, variableAxis)) / 2;
-        auto outerSize = sumInAxis(b.metrics.spacings.margin, variableAxis);
+        auto cbCenter = along(containingBlock.center(), variableAxis);
+        auto outerSize = along(b.size, variableAxis) + sumInAxis(b.metrics.spacings.margin, variableAxis);
         auto outerPosition = cbCenter - outerSize / 2;
-        along(b.position, variableAxis) = outerPosition + startInset(b.metrics.spacings.margin, variableAxis);;
+        along(b.position, variableAxis) = outerPosition + startInset(b.metrics.spacings.margin, variableAxis);
 
         Au fixedAxisMarginOffset = startInset(b.metrics.spacings.margin, fixedAxis);
         along(b.position, fixedAxis) = startEdge(containingBlock, fixedAxis) + fixedAxisMarginOffset;
@@ -379,7 +374,7 @@ void computeMarginBoxesPositions(Array<Opt<MarginBoxItem>, 3>& items, Axis varia
     // - The right outer edge of C is flush with the right edge of the containing block.
     if (auto& [c] = items[2]) {
         Au variableAxisMarginOffset = endInset(c.metrics.spacings.margin, variableAxis);
-        along(c.position, variableAxis) = endEdge(containingBlock, variableAxis) - variableAxisMarginOffset - along(c.position, variableAxis);
+        along(c.position, variableAxis) = endEdge(containingBlock, variableAxis) - variableAxisMarginOffset - along(c.size, variableAxis);
 
         Au fixedAxisMarginOffset = startInset(c.metrics.spacings.margin, fixedAxis);
         along(c.position, fixedAxis) = startEdge(containingBlock, fixedAxis) + fixedAxisMarginOffset;
@@ -412,7 +407,7 @@ export Array<Opt<Rc<Fragment>>, 3> layoutPageMargingBoxGroup(PageMarginBoxGroup 
 
     computeMarginBoxesFixedSizes(
         items,
-        group.variableDimension,
+        flipAxis(group.variableDimension),
         along(group.containingBlock.size(), flipAxis(group.variableDimension))
     );
 
