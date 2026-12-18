@@ -12,6 +12,7 @@ export import :style.layers;
 export import :style.media;
 export import :style.origin;
 export import :style.page;
+export import :style.props;
 export import :style.rules;
 export import :style.select;
 export import :style.stylesheet;

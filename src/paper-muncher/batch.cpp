@@ -140,95 +140,6 @@ export struct Options {
     }
 };
 
-// struct HeaderFooterDecorator : Vaev::Driver::PageDecorator {
-//     Opt<Rc<Vaev::WebView>> headerWebView;
-//     Opt<Rc<Vaev::WebView>> footerWebView;
-//     Union<Vaev::Keywords::Auto, Vaev::Style::Px> headerSize = Vaev::Keywords::AUTO;
-//     Union<Vaev::Keywords::Auto, Vaev::Style::Px> footerSize = Vaev::Keywords::AUTO;
-//     Map<Math::Vec2Au, Pair<Vaev::Layout::Au>> _memo;
-//
-//     Vaev::Layout::RectAu layout(Vaev::Style::DisplayArea const& area, Vaev::Style::ViewerPrefs const& prefs, Vaev::Driver::PageLayoutInfos const& infos) override {
-//         auto [headerHeight, footerHeight] = _memo.lookupOrPut(infos.pageDecoration.size(), [&] {
-//             auto headerHeightMemo = headerSize.visit(
-//                 [&](Vaev::Keywords::Auto) {
-//                     if (auto& [w] = headerWebView) {
-//                         w->changeArea(area.withViewport(Vaev::Layout::toPixel(infos.pageDecoration.size())));
-//                         w->changePrefs(prefs);
-//                         return w->borderBox().height;
-//                     } else {
-//                         return 0_au;
-//                     }
-//                 },
-//                 [&](Vaev::Style::Px const& px) {
-//                     return Vaev::Layout::resolve(px);
-//                 }
-//             );
-//
-//             auto footerHeightMemo = footerSize.visit(
-//                 [&](Vaev::Keywords::Auto) {
-//                     if (auto& [w] = footerWebView) {
-//                         w->changeArea(area.withViewport(Vaev::Layout::toPixel(infos.pageDecoration.size())));
-//                         w->changePrefs(prefs);
-//                         return w->borderBox().height;
-//                     } else {
-//                         return 0_au;
-//                     }
-//                 },
-//                 [&](Vaev::Style::Px const& px) {
-//                     return Vaev::Layout::resolve(px);
-//                 }
-//             );
-//
-//             return Pair{headerHeightMemo, footerHeightMemo};
-//         });
-//         return infos.pageDecoration.shrink({headerHeight, 0_au, footerHeight});
-//     }
-//
-//     void decorate(Vaev::Style::DisplayArea const& area, Vaev::Style::ViewerPrefs const& prefs, Vaev::Driver::PageLayoutInfos const& infos, usize pageCount, Gfx::Canvas& g) override {
-//         auto decorationWidth = infos.pageDecoration.width;
-//         auto [headerHeight, footerHeight] = _memo.lookup(infos.pageDecoration.size()).expect();
-//
-//         Vaev::Style::CounterSet pageCounters;
-//         pageCounters.instantiateCounter(nullptr, {Vaev::Style::CustomIdent{"page"_sym}, false}, static_cast<i64>(infos.pageNumber));
-//         pageCounters.instantiateCounter(nullptr, {Vaev::Style::CustomIdent{"pages"_sym}, false}, static_cast<i64>(pageCount));
-//
-//         if (auto& [w] = headerWebView) {
-//             w->changeArea(area.withViewport(Vaev::Layout::toPixel(Vaev::Layout::Vec2Au{decorationWidth, headerHeight})));
-//             w->changePrefs(prefs);
-//             w->changeInitialCounterSet(pageCounters);
-//             auto origin = infos.pageDecoration.topStart();
-//             g.push();
-//             // Painted over the page content: keep the decoration's background out of it.
-//             g.clip(Vaev::Layout::RectAu{origin, {decorationWidth, headerHeight}}.cast<f64>());
-//             g.transform(Math::Trans2f::translate(origin.cast<f64>()));
-//             w->paint(g);
-//             g.pop();
-//         }
-//
-//         if (auto& [w] = footerWebView) {
-//             w->changeArea(area.withViewport(Vaev::Layout::toPixel(Vaev::Layout::Vec2Au{decorationWidth, footerHeight})));
-//             w->changePrefs(prefs);
-//             w->changeInitialCounterSet(pageCounters);
-//             auto origin = infos.pageDecoration.bottomStart() - Math::Vec2Au{0_au, footerHeight};
-//             g.push();
-//             g.clip(Vaev::Layout::RectAu{origin, {decorationWidth, footerHeight}}.cast<f64>());
-//             g.transform(Math::Trans2f::translate(origin.cast<f64>()));
-//             w->paint(g);
-//             g.pop();
-//         }
-//     }
-// };
-//
-// Async::Task<Rc<Vaev::WebView>> _loadHeaderFooterWebViewAsync(Rc<Vaev::Loader::ResourceLoader> loader, Ref::Url const& url, Async::CancellationToken ct) {
-//     auto webview = Vaev::WebView::create(loader);
-//     co_trya$(webview->loadLocationAsync(url, Ref::Uti::PUBLIC_OPEN, ct));
-//
-//     auto sheet = co_trya$(loader->fetchStylesheetAsync(*webview->document(), "bundle://vaev-engine/wkhtmltopdf-polyfill.css"_url, Vaev::Style::Origin::USER_AGENT, ct));
-//     webview->document()->styleSheets->add(std::move(sheet));
-//
-//     co_return Ok(webview);
-// }
-
 Async::Task<> runSingleAsync(
     Rc<Vaev::Loader::ResourceLoader> loader,
     BatchItem const& item,
@@ -242,26 +153,64 @@ Async::Task<> runSingleAsync(
 
     logInfo("rendering {}...", item.input);
     if (options.flow == Flow::PAGINATE) {
-        // HeaderFooterDecorator decorator;
-        // if (auto const& [header] = item.header) {
-        //     logInfo("loading header {}...", header);
-        //     decorator.headerWebView = Some(co_trya$(_loadHeaderFooterWebViewAsync(loader, header, ct)));
-        //     decorator.headerSize = options.headerSize;
-        // }
-        //
-        // if (auto const& [footer] = item.footer) {
-        //     logInfo("loading footer {}...", footer);
-        //     decorator.footerWebView = Some(co_trya$(_loadHeaderFooterWebViewAsync(loader, footer, ct)));
-        //     decorator.footerSize = options.footerSize;
-        // }
-        //
-        // auto settings = options.derivePrintSettings();
-
         if (auto const& [header] = item.header)
             co_trya$(webview->loadHeaderAsync(header, ct));
 
         if (auto const& [footer] = item.footer)
             co_trya$(webview->loadFooterAsync(footer, ct));
+
+        Vec<Vaev::Style::Declaration> declarations;
+
+        auto marginReg = webview->document()->registeredPropertySet.resolveRegistration(Vaev::Style::Properties::SIZE, {});
+
+        auto printSettings = options.derivePrintSettings();
+
+        auto sizeProp = makeRc<Vaev::Style::SizeProperty>(
+            *webview->document()->registeredPropertySet.resolveRegistration(Vaev::Style::Properties::SIZE, {}),
+            Pair{
+                Vaev::Css::px(printSettings.pageSize().width.cast<f64>()),
+                Vaev::Css::px(printSettings.pageSize().height.cast<f64>()),
+            }
+        );
+        declarations.pushBack(Vaev::Style::Declaration{sizeProp, false});
+
+        auto marginValue = printSettings.margins.visit(
+            [&](Print::MarginOption option) {
+                if (option == Print::MarginOption::DEFAULT) {
+                    return Math::Insets<Vaev::Css::Margin>{Vaev::Keywords::AUTO};
+                } else if (option == Print::MarginOption::NONE) {
+                    return Math::Insets<Vaev::Css::Margin>{
+                        Vaev::Css::LengthPercentage{Vaev::Css::px(0)}
+                    };
+                } else if (option == Print::MarginOption::MINIMUM) {
+                    // FIXME: Supposed to be the minimum supported by the printer
+                    return Math::Insets<Vaev::Css::Margin>{
+                        Vaev::Css::LengthPercentage{Vaev::Css::px(0)}
+                    };
+                } else {
+                    unreachable();
+                }
+            },
+            [&](Math::InsetsAu insets) {
+                return insets.map([](Math::Au x) -> Vaev::Css::Margin {
+                    return Vaev::Css::LengthPercentage{Vaev::Css::px(x.cast<f64>())};
+                });
+            }
+        );
+        auto marginProp = makeRc<Vaev::Style::MarginProperty>(
+            *webview->document()->registeredPropertySet.resolveRegistration(Vaev::Style::Properties::MARGIN, {}),
+            marginValue
+        );
+        declarations.pushBack(Vaev::Style::Declaration{marginProp, false});
+
+        auto pageRule = Vaev::Style::PageRule{
+            .selectors = {},
+            .declarations = std::move(declarations),
+            .margins = {},
+            .origin = Vaev::Style::Origin::USER,
+        };
+
+        webview->document()->pageContext.styleSheet()->add(Vaev::Style::adaptForPageTree(pageRule).take());
 
         auto sheet = co_trya$(loader->fetchStylesheetAsync(*webview->document(), "bundle://vaev-engine/wkhtmltopdf-polyfill.css"_url, Vaev::Style::Origin::USER_AGENT, ct));
         webview->document()->styleSheets->add(std::move(sheet));

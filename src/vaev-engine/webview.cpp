@@ -81,10 +81,6 @@ export struct WebView {
                     _heap, *_loader, url, ct
                 )
             );
-
-            for (auto const& rule : _document->pageContext.styleSheet()->rules) {
-                logInfo("Generated rule:\n{}", Style::serialize(rule));
-            }
         } else if (intent == Ref::Uti::PUBLIC_MODIFY) {
             _document = co_trya$(Loader::viewSourceAsync(_heap, *_loader, url, ct));
         } else {

@@ -134,130 +134,6 @@ Async::Task<Gc::Ref<Dom::Document>> _loadDocumentAsync(Gc::Heap& heap, Ref::Url 
 
 Async::Task<Gfx::Snapshot> _fetchImageContentAsync(Http::Client& client, Ref::Url url, Async::CancellationToken ct);
 
-Opt<Style::Rule> _adaptForPageTree(Style::Rule const& rule, bool insideSizeDependentMedia = false) {
-    auto makePageSelector = [](Vec<Style::SubclassSelector> subclasses = {}) {
-        return Style::ComplexSelector{
-            .rhs = Style::ComplexSelectorUnit{
-                .selector = Some(Style::CompoundSelector{
-                    .type = Some(Style::TypeSelector{
-                        .qualifiedName = Style::QualifiedNameSelector{
-                            NonStandard::NAMESPACE,
-                            NonStandard::PAGE_TAG.name,
-                        },
-                    }),
-                    .subclasses = std::move(subclasses),
-                }),
-            },
-        };
-    };
-
-    return rule.visit(
-        [&](Style::PageRule const& pageRule) -> Opt<Style::Rule> {
-            Style::StyleRule pageStyleRule;
-            pageStyleRule.origin = pageRule.origin;
-
-            if (isEmpty(pageRule.selectors))
-                pageStyleRule.selectors.pushBack(makePageSelector());
-
-            for (auto const& pageSelector : pageRule.selectors) {
-                Vec<Style::SubclassSelector> subclasses;
-                for (auto const& pseudoPage : pageSelector.pseudoPages) {
-                    subclasses.pushBack(pseudoPage);
-                }
-
-                // TODO: Support for page name
-                pageStyleRule.selectors.pushBack(makePageSelector(std::move(subclasses)));
-            }
-
-            pageStyleRule.declarations.ensure(pageRule.declarations.len());
-            for (auto const& decl : pageRule.declarations) {
-                // https://drafts.csswg.org/css-page-3/#page-size-prop
-                // If a size property declaration is qualified by a width, height, device-width, device-height, aspect-ratio,
-                // device-aspect-ratio or orientation media query [MEDIAQ] (or other conditional on the size of the paper), then
-                // the declaration must be ignored. Media queries do not honor size: they assume the paper size that would be
-                // chosen if no @page rules were specified.
-                if (insideSizeDependentMedia and decl.property->registration->name == Style::Properties::SIZE) {
-                    logWarn("ignored 'size' property because @page is inside a size dependent @media");
-                } else {
-                    pageStyleRule.declarations.pushBack(decl);
-                }
-            }
-
-            Opt<Rc<Style::SelectorList>> parent = NONE;
-
-            for (auto const& marginRule : pageRule.margins) {
-                if (isEmpty(marginRule.declarations))
-                    continue;
-
-                if (not parent)
-                    parent = Some(makeRc<Style::SelectorList>(pageStyleRule.selectors));
-
-                Style::StyleRule marginStyleRule;
-
-                marginStyleRule.selectors.pushBack(Style::ComplexSelector{
-                    .rhs = Style::ComplexSelectorUnit{
-                        .selector = Some(Style::CompoundSelector{
-                            .subclasses = {
-                                Style::NestingSelector{
-                                    .parent = parent,
-                                },
-                            },
-                        }),
-                        .pseudo = {
-                            Style::PseudoCompoundSelector{.pseudoElement = Style::PseudoElementSelector{Style::pageAreaPseudoElement(marginRule.area)}},
-                        },
-                    },
-                });
-
-                marginStyleRule.declarations = marginRule.declarations;
-
-                pageStyleRule.rules.pushBack(std::move(marginStyleRule));
-            }
-
-            return Some(std::move(pageStyleRule));
-        },
-        [&](Style::MediaRule const& mediaRule) -> Opt<Style::Rule> {
-            Style::MediaRule res = {
-                .media = mediaRule.media,
-                .rules = {},
-            };
-
-            for (auto const& childRule : mediaRule.rules) {
-                // FIXME: Check that the media-query actually depends on size features.
-                if (auto adapted = _adaptForPageTree(childRule, true))
-                    res.rules.pushBack(adapted.take());
-            }
-
-            if (isEmpty(res.rules)) {
-                return NONE;
-            }
-
-            return Some(std::move(res));
-        },
-        [&](Style::SupportsRule const& supportsRule) -> Opt<Style::Rule> {
-            Style::SupportsRule res = {
-                ._matched = supportsRule._matched,
-                .rules = {},
-            };
-
-            for (auto const& childRule : supportsRule.rules) {
-                if (auto adapted = _adaptForPageTree(childRule, insideSizeDependentMedia))
-                    res.rules.pushBack(adapted.take());
-            }
-
-            if (isEmpty(res.rules)) {
-                return NONE;
-            }
-
-            return Some(std::move(res));
-        },
-        [&](auto const&) -> Opt<Style::Rule> {
-            // TODO
-            return NONE;
-        }
-    );
-}
-
 export struct ResourceLoader {
     Rc<Http::Client> _client;
     Map<Ref::Url, Rc<Style::StyleSheet>> _stylesheets;
@@ -295,7 +171,7 @@ export struct ResourceLoader {
         }
 
         for (auto const& rule : stylesheet.rules) {
-            if (auto adapted = _adaptForPageTree(rule)) {
+            if (auto adapted = Style::adaptForPageTree(rule)) {
                 document.pageContext.styleSheet()->add(adapted.take());
             }
         }
@@ -374,7 +250,7 @@ Async::Task<> _fetchResourcesAsync(ResourceLoader& loader, Dom::Document& docume
         }
 
         for (auto const& rule : sheet.rules) {
-            if (auto adapted = _adaptForPageTree(rule)) {
+            if (auto adapted = Style::adaptForPageTree(rule)) {
                 document.pageContext.styleSheet()->add(adapted.take());
             }
         }
