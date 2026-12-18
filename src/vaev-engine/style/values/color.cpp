@@ -4,6 +4,7 @@ import Karm.Core;
 import Karm.Gfx;
 import Karm.Logger;
 
+import :css.values.calc;
 import :css.values.color;
 import :css.values.numeric;
 import :style.values.base;
@@ -215,9 +216,45 @@ export using Color = Union<Gfx::Color, Keywords::CurrentColor>;
 
 Gfx::Color _mix(Css::ColorMix const& cm, Gfx::Color currentColor);
 
+export Gfx::Color toUsed(Css::Color const& value, Gfx::Color currentColor);
+
+// https://drafts.csswg.org/css-color-5/#rcs-intro
+// NOSPEC: Colors compute to 8-bit sRGB, so missing and out of gamut values are lost.
+struct ColorChannels {
+    Array<f64, enumLen<Css::ColorChannelNode::Name>()> _values{};
+
+    f64& operator[](Css::ColorChannelNode::Name name) {
+        return _values[toUnderlyingType(name)];
+    }
+
+    f64 channel(Css::ColorChannelNode::Name name) const {
+        return _values[toUnderlyingType(name)];
+    }
+};
+
+static ColorChannels _originChannels(Opt<Box<Css::OriginColor>> const& origin, Gfx::Color currentColor, auto fill) {
+    using enum Css::ColorChannelNode::Name;
+
+    ColorChannels channels;
+    if (not origin) {
+        // https://drafts.csswg.org/css-color-4/#alpha-syntax
+        // Unless otherwise specified, an <alpha-value> component of a color defaults to 100% when omitted.
+        channels[ALPHA] = 1;
+        return channels;
+    }
+
+    auto color = toUsed((*origin)->color, currentColor);
+    fill(channels, color);
+
+    // https://drafts.csswg.org/css-color-5/#relative-RGB
+    // alpha is a <number> that corresponds to the origin color’s alpha transparency. 1.0 is equivalent to 100%.
+    channels[ALPHA] = color.alpha / 255.0;
+    return channels;
+}
+
 // NOSPEC: Color components are clamped at computed-value time instead of parsed-value time, so the declared value is
 // kept as written.
-static f64 _computeComponent(auto const& value, f64 percentBasis) {
+static f64 _computeComponent(auto const& value, f64 percentBasis, ColorChannels const& channels) {
     // https://drafts.csswg.org/css-color-4/#missing
     // For all other purposes, a missing component behaves as a zero value, in the appropriate unit for that component: 0,
     // 0%, or 0deg.
@@ -225,26 +262,26 @@ static f64 _computeComponent(auto const& value, f64 percentBasis) {
         [](Keywords::None) -> f64 {
             return 0;
         },
-        [&](Css::Percentage const& percentage) -> f64 {
-            return computeValue(percentage, percentBasis);
+        [&](Css::ChannelPercentage const& percentage) -> f64 {
+            return computeValue(percentage, channels, percentBasis);
         },
-        [](Css::Number const& number) -> f64 {
-            return computeValue(number);
+        [&](Css::ChannelNumber const& number) -> f64 {
+            return computeValue(number, channels);
         }
     );
 }
 
 // https://drafts.csswg.org/css-color-4/#hue-syntax
-static Opt<f64> _computeHue(auto const& hue) {
+static Opt<f64> _computeHue(auto const& hue, ColorChannels const& channels) {
     auto degrees = hue.visit(
         [](Keywords::None) -> Opt<f64> {
             return NONE;
         },
-        [](Css::Angle const& angle) -> Opt<f64> {
-            return Some(computeValue(angle).value());
+        [&](Css::ChannelAngle const& angle) -> Opt<f64> {
+            return Some(computeValue(angle, channels).value());
         },
-        [](Css::Number const& number) -> Opt<f64> {
-            return Some(computeValue(number));
+        [&](Css::ChannelNumber const& number) -> Opt<f64> {
+            return Some(computeValue(number, channels));
         }
     );
 
@@ -256,82 +293,149 @@ static Opt<f64> _computeHue(auto const& hue) {
 }
 
 // https://drafts.csswg.org/css-color-4/#alpha-syntax
-static f64 _computeAlpha(auto const& alpha) {
-    // Unless otherwise specified, an <alpha-value> component of a color defaults to 100% when omitted.
+static f64 _computeAlpha(auto const& alpha, ColorChannels const& channels) {
+    // https://drafts.csswg.org/css-color-5/#rcs-intro
+    // If the alpha value of the relative color is omitted, it defaults to that of the origin color (rather than
+    // defaulting to 100%, as it does in the absolute syntax).
+    if (not alpha)
+        return channels.channel(Css::ColorChannelNode::Name::ALPHA);
+
+    // https://drafts.csswg.org/css-color-4/#alpha-syntax
     // Values outside the range [0,1] are not invalid, but are clamped to that range at parsed-value time.
-    return alpha ? clamp01(_computeComponent(*alpha, 1)) : 1;
+    return clamp01(_computeComponent(*alpha, 1, channels));
 }
 
 // https://drafts.csswg.org/css-color-4/#rgb-functions
-static Gfx::Color _computeRgb(Css::Rgb const& rgb) {
+static Gfx::Color _computeRgb(Css::Rgb const& rgb, Gfx::Color currentColor) {
+    using enum Css::ColorChannelNode::Name;
+
+    auto channels = _originChannels(rgb.origin, currentColor, [](ColorChannels& channels, Gfx::Color origin) {
+        // https://drafts.csswg.org/css-color-5/#relative-RGB
+        // r, g, and b are all <number>s that correspond to the origin color’s red, green, and blue components after
+        // conversion, if required to sRGB. 255.0 is equivalent to 100%.
+        channels[R] = origin.red;
+        channels[G] = origin.green;
+        channels[B] = origin.blue;
+    });
+
+    // https://drafts.csswg.org/css-color-4/#rgb-functions
     // For r, g and b: 0% = 0.0, 100% = 255.0
     // Values outside these ranges are not invalid, but are clamped to the ranges defined here at parsed-value time.
-    auto channel = [](Css::ColorComponent const& component) -> u8 {
-        return Math::round(clamp(_computeComponent(component, 255), 0.0, 255.0));
+    auto channel = [&](Css::ColorComponent const& component) -> u8 {
+        return Math::round(clamp(_computeComponent(component, 255, channels), 0.0, 255.0));
     };
 
     return Gfx::Color::fromRgba(
         channel(rgb.red),
         channel(rgb.green),
         channel(rgb.blue),
-        Math::round(_computeAlpha(rgb.alpha) * 255)
+        Math::round(_computeAlpha(rgb.alpha, channels) * 255)
     );
 }
 
 // https://drafts.csswg.org/css-color-4/#color-function
-static Gfx::Color _computePredefinedColor(Css::PredefinedColor const& color) {
+static Gfx::Color _computePredefinedColor(Css::PredefinedColor const& color, Gfx::Color currentColor) {
+    using enum Css::ColorChannelNode::Name;
+
     // FIXME: Every predefined color space is treated as sRGB, and out of gamut colors are clamped instead of being gamut
     //        mapped.
-    auto channel = [](Css::ColorComponent const& component) -> u8 {
-        return Math::round(clamp01(_computeComponent(component, 1)) * 255);
+    auto channels = _originChannels(color.origin, currentColor, [](ColorChannels& channels, Gfx::Color origin) {
+        // https://drafts.csswg.org/css-color-5/#relative-color-function
+        // r, g, and b are all <number>s that correspond to the origin color’s red, green, and blue components after
+        // conversion, if required to the predefined RGB color space. The value 1.0 corresponds to 100%.
+        // x, y, z are all <number>s that correspond to the origin color’s X, Y and Z components after conversion, if
+        // required to relative CIE XYZ color space adapted to the relevant white point. The value 1.0 corresponds to
+        // 100%.
+        channels[R] = channels[X] = origin.red / 255.0;
+        channels[G] = channels[Y] = origin.green / 255.0;
+        channels[B] = channels[Z] = origin.blue / 255.0;
+    });
+
+    auto channel = [&](Css::ColorComponent const& component) -> u8 {
+        return Math::round(clamp01(_computeComponent(component, 1, channels)) * 255);
     };
 
     return Gfx::Color::fromRgba(
         channel(color.components[0]),
         channel(color.components[1]),
         channel(color.components[2]),
-        Math::round(_computeAlpha(color.alpha) * 255)
+        Math::round(_computeAlpha(color.alpha, channels) * 255)
     );
 }
 
 // https://drafts.csswg.org/css-color-4/#the-hsl-notation
-static Gfx::Color _computeHsl(Css::Hsl const& hsl) {
+static Gfx::Color _computeHsl(Css::Hsl const& hsl, Gfx::Color currentColor) {
+    using enum Css::ColorChannelNode::Name;
+
+    auto channels = _originChannels(hsl.origin, currentColor, [](ColorChannels& channels, Gfx::Color origin) {
+        auto originHsl = Gfx::rgbToHsl(origin);
+
+        // https://drafts.csswg.org/css-color-5/#relative-HSL
+        // h is a <number> that corresponds to the origin color’s HSL hue, in degrees, after conversion, if required to
+        // sRGB, normalized to a [0, 360] range. 90 is equivalent to 90deg.
+        channels[H] = originHsl.hue;
+
+        // s and l are <number>s that correspond to the origin color’s HSL saturation and lightness, after conversion, if
+        // required to sRGB. 100 is equivalent to 100%.
+        channels[S] = originHsl.saturation * 100;
+        channels[L] = originHsl.lightness * 100;
+    });
+
     // https://drafts.csswg.org/css-color-4/#missing
     // For all other purposes, a missing component behaves as a zero value, in the appropriate unit for that component: 0,
     // 0%, or 0deg.
-    f64 hue = _computeHue(hsl.hue).unwrapOr(0);
+    f64 hue = _computeHue(hsl.hue, channels).unwrapOr(0);
 
     // https://drafts.csswg.org/css-color-4/#the-hsl-notation
     // for S and L: 0% = 0.0, 100% = 100.0
     // For historical reasons, if the saturation is less than 0% it is clamped to 0% at parsed-value time, before being
     // converted to an sRGB color.
-    f64 saturation = max(_computeComponent(hsl.saturation, 100), 0.0);
-    f64 lightness = _computeComponent(hsl.lightness, 100);
+    f64 saturation = max(_computeComponent(hsl.saturation, 100, channels), 0.0);
+    f64 lightness = _computeComponent(hsl.lightness, 100, channels);
 
     auto srgb = Gfx::hslToRgb({hue, saturation / 100, lightness / 100});
-    return srgb.withAlpha(Math::round(_computeAlpha(hsl.alpha) * 255));
+    return srgb.withAlpha(Math::round(_computeAlpha(hsl.alpha, channels) * 255));
 }
 
 // https://drafts.csswg.org/css-color-4/#css-gamut-mapping
-static Gfx::Color _computeOklch(Css::Oklch const& oklch) {
+static Gfx::Color _computeOklch(Css::Oklch const& oklch, Gfx::Color currentColor) {
+    using enum Css::ColorChannelNode::Name;
+
+    auto channels = _originChannels(oklch.origin, currentColor, [](ColorChannels& channels, Gfx::Color origin) {
+        auto originOklch = Gfx::srgbToOklch({origin.red / 255.0, origin.green / 255.0, origin.blue / 255.0});
+
+        // https://drafts.csswg.org/css-color-5/#relative-OkLCh
+        // l is a <number> that corresponds to the origin color’s Oklab Lightness after conversion, if required, to
+        // OkLCh. 1.0 is equivalent to 100%.
+        channels[L] = originOklch.l;
+
+        // c is a <number> that corresponds to the origin color’s OkLCh chroma after conversion, if required, to OkLCh.
+        // 0.4 is equivalent to 100%.
+        channels[C] = originOklch.c;
+
+        // h is a <number> that corresponds to the origin color’s OkLCh hue, in degrees, after conversion, if required,
+        // to OkLCh, normalized to a [0, 360] range. 90 is equivalent to 90deg.
+        channels[H] = originOklch.h.unwrapOr(0);
+    });
+
     // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
     // for L: 0% = 0.0, 100% = 1.0
     // Values less than 0% or 0.0 must be clamped to 0% at parsed-value time; values greater than 100% or 1.0 are
     // clamped to 100% at parsed-value time.
-    f64 lightness = clamp01(_computeComponent(oklch.lightness, 1));
+    f64 lightness = clamp01(_computeComponent(oklch.lightness, 1, channels));
 
     // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
     // for C: 0% = 0.0 100% = 0.4
     // If the provided value is negative, it is clamped to 0 at parsed-value time.
-    f64 chroma = max(_computeComponent(oklch.chroma, 0.4), 0.0);
+    f64 chroma = max(_computeComponent(oklch.chroma, 0.4, channels), 0.0);
 
-    auto srgb = _gamutMapToSrgb({lightness, chroma, _computeHue(oklch.hue)});
+    auto srgb = _gamutMapToSrgb({lightness, chroma, _computeHue(oklch.hue, channels)});
 
     return Gfx::Color::fromRgba(
         Math::round(srgb.r * 255),
         Math::round(srgb.g * 255),
         Math::round(srgb.b * 255),
-        Math::round(_computeAlpha(oklch.alpha) * 255)
+        Math::round(_computeAlpha(oklch.alpha, channels) * 255)
     );
 }
 
@@ -342,17 +446,19 @@ struct ValueComputer<Css::Color> {
             [](Gfx::Color const& srgb) -> Color {
                 return srgb;
             },
-            [](Css::Rgb const& rgb) -> Color {
-                return _computeRgb(rgb);
+            // https://drafts.csswg.org/css-color-5/#resolving-rcs
+            // FIXME: currentcolor is resolved eagerly, so children inherit the resolved color.
+            [&](Css::Rgb const& rgb) -> Color {
+                return _computeRgb(rgb, currentColor);
             },
-            [](Css::Hsl const& hsl) -> Color {
-                return _computeHsl(hsl);
+            [&](Css::Hsl const& hsl) -> Color {
+                return _computeHsl(hsl, currentColor);
             },
-            [](Css::PredefinedColor const& color) -> Color {
-                return _computePredefinedColor(color);
+            [&](Css::PredefinedColor const& color) -> Color {
+                return _computePredefinedColor(color, currentColor);
             },
-            [](Css::Oklch const& oklch) -> Color {
-                return _computeOklch(oklch);
+            [&](Css::Oklch const& oklch) -> Color {
+                return _computeOklch(oklch, currentColor);
             },
             // https://drafts.csswg.org/css-color-4/#resolving-other-colors
             // The currentcolor keyword computes to itself.

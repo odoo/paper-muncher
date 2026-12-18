@@ -102,6 +102,7 @@ struct ValueSerializer<TypedUnitValue<SPEC>> {
 export struct CalcSpec {
     Opt<NumericBaseType> type = NONE;
     bool acceptsPercent = false;
+    bool acceptsChannels = false;
 };
 
 export template <CalcSpec SPEC>
@@ -165,6 +166,11 @@ export using FrequencyPercentage = TypedCalc<{.type = Some(NumericBaseType::FREQ
 export using AnglePercentage = TypedCalc<{.type = Some(NumericBaseType::ANGLE), .acceptsPercent = true}>;
 export using TimePercentage = TypedCalc<{.type = Some(NumericBaseType::TIME), .acceptsPercent = true}>;
 
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+export using ChannelNumber = TypedCalc<{.acceptsChannels = true}>;
+export using ChannelPercentage = TypedCalc<{.type = Some(NumericBaseType::PERCENT), .acceptsChannels = true}>;
+export using ChannelAngle = TypedCalc<{.type = Some(NumericBaseType::ANGLE), .acceptsChannels = true}>;
+
 // MARK: Literal values --------------------------------------------------------
 
 export Number number(f64 value) {
@@ -207,6 +213,13 @@ struct ValueParser<TypedCalc<SPEC>> {
             return res;
         }
 
+        // https://drafts.csswg.org/css-color-5/#relative-syntax
+        // The component keywords return a <number>
+        if constexpr (SPEC.acceptsChannels and not SPEC.type) {
+            if (auto channel = parseColorChannel(c))
+                return Ok(TypedCalc<SPEC>{UNCHECKED, channel.take()});
+        }
+
         return numeric.none();
     }
 
@@ -221,6 +234,9 @@ struct ValueParser<TypedCalc<SPEC>> {
         if (!type->matches(SPEC.type, SPEC.acceptsPercent))
             return Error::invalidData("calc() does not produce the right type");
 
+        if (not SPEC.acceptsChannels and containsColorChannel(calc))
+            return Error::invalidData("calc() component keyword outside of a relative color");
+
         return Ok(TypedCalc<SPEC>{UNCHECKED, std::move(calc)});
     }
 };
@@ -228,7 +244,15 @@ struct ValueParser<TypedCalc<SPEC>> {
 template <CalcSpec SPEC>
 struct ValueSerializer<TypedCalc<SPEC>> {
     static Res<> serialize(Io::TextWriter& w, TypedCalc<SPEC> const& value) {
-        return serializeMathFunction(w, value.calcTree());
+        Calc const& calc = value.calcTree();
+
+        // https://drafts.csswg.org/css-color-5/#serial-relative-color
+        if constexpr (SPEC.acceptsChannels) {
+            if (auto [channel] = calc.is<ColorChannelNode>())
+                return serializeValue(w, channel.name);
+        }
+
+        return serializeMathFunction(w, calc);
     }
 };
 
