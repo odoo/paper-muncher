@@ -164,11 +164,19 @@ struct Box : Meta::NoCopy {
     }
 
     // https://www.w3.org/TR/CSS22/zindex.html
-    // https://svgwg.org/svg2-draft/single-page.html#render-EstablishingStackingContex
-    bool impliesNewStackingContext() const {
+    // https://drafts.csswg.org/css-color-4/#transparency
+    // https://drafts.csswg.org/css-transforms-1/#transform-rendering
+    // https://drafts.csswg.org/css-masking-1/#the-clip-path
+    bool impliesCssStackingContext() const {
         return style->clip->has() or
                style->transform->transform != Keywords::NONE or
-               style->opacity != 1.0 or
+               style->opacity != 1.0;
+    }
+
+    // https://www.w3.org/TR/CSS22/zindex.html
+    // https://svgwg.org/svg2-draft/single-page.html#render-EstablishingStackingContex
+    bool impliesNewStackingContext() const {
+        return impliesCssStackingContext() or
                isSvgRootBox() or
                isSvgForeignObjectBox();
     }
