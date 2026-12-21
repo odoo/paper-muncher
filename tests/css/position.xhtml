@@ -926,4 +926,245 @@
         <div class="sq blue" style="z-index: -1"></div>
     </rendering>
 </test>
+
+<!-- https://www.w3.org/TR/CSS22/zindex.html#painting-order -->
+<test name="positioned-parent-paints-behind-floated-child" width="300px" height="200px">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0px;
+                }
+
+                .panel {
+                    position: absolute;
+                    top: 20px;
+                    left: 20px;
+                    width: 240px;
+                    height: 120px;
+                    border: 1px solid black;
+                    background: white;
+                }
+
+                .marker {
+                    width: 80px;
+                    height: 80px;
+                    background: #e21375;
+                }
+            </style>
+        </head>
+
+        <body>
+        <slot/>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div class="panel">
+            <div class="marker"></div>
+        </div>
+    </rendering>
+
+    <rendering help="floated child inside absolutely positioned parent with z-index: auto">
+        <div class="panel">
+            <div class="marker" style="float: left;"></div>
+        </div>
+    </rendering>
+
+    <rendering help="floated child inside relatively positioned parent with z-index: auto">
+        <div class="panel" style="position: relative;">
+            <div class="marker" style="float: left;"></div>
+        </div>
+    </rendering>
+
+    <rendering help="floated child inside in-flow wrapper of positioned parent">
+        <div class="panel">
+            <div>
+                <div class="marker" style="float: left;"></div>
+            </div>
+        </div>
+    </rendering>
+
+    <rendering help="floated child inside positioned parent with explicit z-index: 0">
+        <div class="panel" style="z-index: 0;">
+            <div class="marker" style="float: left;"></div>
+        </div>
+    </rendering>
+
+    <error help="empty panel without visible floated child must differ">
+        <div class="panel"></div>
+    </error>
+</test>
+
+<test name="positioned-descendant-escapes-nested-stacking-containers" width="200px" height="200px">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0px;
+                }
+            </style>
+        </head>
+
+        <body>
+        <slot/>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div style="position: absolute; top: 20px; left: 20px; width: 140px; height: 140px; background: red;"></div>
+        <div style="position: absolute; top: 20px; left: 20px; width: 100px; height: 100px; background: white;"></div>
+        <div style="position: absolute; top: 20px; left: 20px; width: 60px; height: 60px; background: green;"></div>
+    </rendering>
+
+    <rendering help="negative z-index child inside float inside z-index: auto positioned parent paints in root stacking context">
+        <div style="position: absolute; top: 20px; left: 20px; width: 100px; height: 100px; background: white;">
+            <div style="float: left; width: 60px; height: 60px; background: green;">
+                <div style="position: absolute; top: 0px; left: 0px; width: 140px; height: 140px; z-index: -1; background: red;"></div>
+            </div>
+        </div>
+    </rendering>
+
+    <error help="explicit z-index: 0 on parent creates a stacking context trapping negative z-index above parent background">
+        <div style="position: absolute; top: 20px; left: 20px; width: 100px; height: 100px; z-index: 0; background: white;">
+            <div style="float: left; width: 60px; height: 60px; background: green;">
+                <div style="position: absolute; top: 0px; left: 0px; width: 140px; height: 140px; z-index: -1; background: red;"></div>
+            </div>
+        </div>
+    </error>
+</test>
+
+<test name="positioned-parent-paints-behind-stacking-context-children" width="300px" height="200px">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0px;
+                }
+
+                .panel {
+                    position: absolute;
+                    top: 20px;
+                    left: 20px;
+                    width: 200px;
+                    height: 120px;
+                    border: 1px solid black;
+                    background: white;
+                }
+
+                .sq {
+                    width: 80px;
+                    height: 80px;
+                    background: green;
+                }
+            </style>
+        </head>
+
+        <body>
+        <slot/>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div class="panel">
+            <div class="sq"></div>
+        </div>
+    </rendering>
+
+    <rendering help="transformed child inside positioned parent">
+        <div class="panel">
+            <div class="sq" style="transform: translate(0px, 0px);"></div>
+        </div>
+    </rendering>
+
+    <rendering help="floated transformed child inside positioned parent">
+        <div class="panel">
+            <div class="sq" style="float: left; transform: translate(0px, 0px);"></div>
+        </div>
+    </rendering>
+
+    <rendering help="clip-path child inside positioned parent">
+        <div class="panel">
+            <div class="sq" style="clip-path: inset(0px);"></div>
+        </div>
+    </rendering>
+
+    <rendering help="svg child inside positioned parent">
+        <div class="panel">
+            <svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" style="display: block;">
+                <rect width="80" height="80" fill="green"/>
+            </svg>
+        </div>
+    </rendering>
+
+    <error help="empty panel without visible child must differ">
+        <div class="panel"></div>
+    </error>
+</test>
+
+<test name="css-stacking-context-child-tree-order" width="200px" height="200px">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0px;
+                }
+
+                .panel {
+                    position: absolute;
+                    top: 20px;
+                    left: 20px;
+                    width: 120px;
+                    height: 120px;
+                    background: white;
+                }
+
+                .sq {
+                    width: 80px;
+                    height: 80px;
+                }
+            </style>
+        </head>
+
+        <body>
+        <slot/>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div class="panel">
+            <div class="sq" style="background: green;"></div>
+        </div>
+    </rendering>
+
+    <rendering help="transformed sibling paints over preceding positioned sibling in tree order">
+        <div class="panel">
+            <div class="sq" style="position: relative; background: red;"></div>
+            <div class="sq" style="transform: translate(0px, 0px); margin-top: -80px; background: green;"></div>
+        </div>
+    </rendering>
+
+    <rendering help="transformed element paints over following in-flow sibling">
+        <div class="panel">
+            <div class="sq" style="transform: translate(0px, 0px); background: green;"></div>
+            <div class="sq" style="margin-top: -80px; background: red;"></div>
+        </div>
+    </rendering>
+</test>
 </tests>

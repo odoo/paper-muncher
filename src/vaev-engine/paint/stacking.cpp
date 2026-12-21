@@ -121,13 +121,13 @@ export struct StackingContext {
     }
 
     // https://drafts.csswg.org/css-position-4/#paint-a-stacking-container
-    void addStackingContainer(PaintingOrder paintingOrder, Style::Integer zIndex, Rc<Layout::Fragment> fragment) {
+    void addStackingContainer(PaintingOrder paintingOrder, Style::Integer zIndex, Rc<Layout::Fragment> fragment, StackingContext& parentStackingContext) {
         // Created a new stacking context, but any positioned descendants and
         // descendants which actually create a new stacking context should be
         // considered part of the parent stacking context
         auto stackingContext = makeRc<StackingContext>(fragment);
         addStackingLayer(paintingOrder, zIndex, stackingContext);
-        stackingContext->dispatchChildren(fragment, *this);
+        stackingContext->dispatchChildren(fragment, parentStackingContext);
     }
 
     void dispatchChildren(Rc<Layout::Fragment> fragment, StackingContext& parentStackingContext) {
@@ -155,6 +155,9 @@ export struct StackingContext {
         //       always paint in tree order.
         auto zIndexNumber = box.isPositioned() ? zIndex.unwrapOr<Style::Integer>(0) : 0;
         bool impliesStackingContext = box.impliesNewStackingContext();
+        bool inSvgContext = this->fragment->originatingBox().isSvg() and
+                            not this->fragment->originatingBox().isSvgForeignObjectBox();
+        bool paintsAsZeroZStackingContext = not inSvgContext and box.impliesCssStackingContext();
 
         // 5. positioned descendants with negative (non-zero) z-index values
         if (box.isPositioned() and zIndexNumber < 0) {
@@ -165,16 +168,27 @@ export struct StackingContext {
             );
         }
 
+        // https://drafts.csswg.org/css-color-4/#transparency
+        // NOTE: Painted as if positioned with 'z-index: 0', except inside SVG.
+        else if (not box.isPositioned() and paintsAsZeroZStackingContext) {
+            parentStackingContext.addStackingLayer(
+                PaintingOrder::POSITIONED_ZERO_Z,
+                zIndexNumber,
+                establishStackingContext(fragment)
+            );
+        }
+
         // 7. non-positioned floating descendants, in tree order
         else if (not box.isPositioned() and box.isFloating()) {
             if (not impliesStackingContext) {
-                parentStackingContext.addStackingContainer(
+                addStackingContainer(
                     PaintingOrder::FLOAT,
                     zIndexNumber,
-                    fragment
+                    fragment,
+                    parentStackingContext
                 );
             } else {
-                parentStackingContext.addStackingLayer(
+                addStackingLayer(
                     PaintingOrder::FLOAT,
                     zIndexNumber,
                     establishStackingContext(fragment)
@@ -185,7 +199,7 @@ export struct StackingContext {
         // 8. in-flow, non-positioned, block-level descendant boxes
         else if (not box.isPositioned() and not box.isFloating()) {
             if (impliesStackingContext) {
-                parentStackingContext.addStackingLayer(
+                addStackingLayer(
                     PaintingOrder::IN_FLOW,
                     zIndexNumber,
                     establishStackingContext(fragment)
@@ -203,7 +217,8 @@ export struct StackingContext {
                 parentStackingContext.addStackingContainer(
                     PaintingOrder::POSITIONED_ZERO_Z,
                     zIndexNumber,
-                    fragment
+                    fragment,
+                    parentStackingContext
                 );
             }
 
