@@ -7,6 +7,7 @@ export module Vaev.Engine:css.values.backgrounds;
 import Karm.Core;
 import Karm.Gfx;
 import Karm.Math;
+import Karm.Logger;
 
 import :css.lexer;
 import :css.parser;
@@ -473,6 +474,151 @@ export struct BackgroundLayer {
         e(" position={}", position);
         e(" repeat={}", repeat);
         e(")");
+    }
+};
+
+// https://drafts.csswg.org/css-backgrounds/#typedef-shadow
+export struct Shadow {
+    // https://drafts.csswg.org/css-backgrounds/#box-shadow-horizontal-offset
+    Length horizontalOffset;
+    // https://drafts.csswg.org/css-backgrounds/#box-shadow-vertical-offset
+    Length verticalOffset;
+    // https://drafts.csswg.org/css-backgrounds/#box-shadow-blur-radius
+    Opt<Length> blurRadius;
+    // https://drafts.csswg.org/css-backgrounds/#box-shadow-spread-distance
+    Opt<Length> spreadDistance;
+
+    Opt<Color> color;
+    bool inset;
+
+    void repr(Io::Emit& e) const {
+        e("(shadow");
+        e(" horizontalOffset={}", horizontalOffset);
+        e(" verticalOffset={}", verticalOffset);
+        e(" spreadDistance={}", spreadDistance);
+        e(" inset={}", inset);
+        e(")");
+    }
+};
+
+export template <>
+struct ValueParser<Shadow> {
+    static Res<Shadow> parse(Cursor<Sst>& c) {
+        Opt<Pair<Length>> offset = NONE;
+        Opt<Length> blurRadius = NONE;
+        Opt<Length> spreadDistance = NONE;
+        Opt<Color> color = NONE;
+        bool inset = false;
+
+        auto rollback = c.rollbackPoint();
+
+        auto makeShadow = [&]() -> Res<Shadow> {
+            if (not offset) {
+                return Error::invalidData("missing shadow offset");
+            }
+
+            rollback.disarm();
+
+            return Ok(Shadow{
+                .horizontalOffset = std::move(offset->v0),
+                .verticalOffset = std::move(offset->v1),
+                .blurRadius = std::move(blurRadius),
+                .spreadDistance = std::move(spreadDistance),
+                .color = std::move(color),
+                .inset = inset,
+            });
+        };
+
+        while (true) {
+            auto iterRollback = c.rollbackPoint();
+
+            logInfo("iter");
+
+            eatWhitespace(c);
+
+            if (auto maybeColor = parseValue<Color>(c)) {
+                if (color)
+                    return makeShadow();
+
+                iterRollback.disarm();
+                color = Some(maybeColor.take());
+
+                logInfo("parsed color: {}", color);
+
+                continue;
+            }
+
+            if (auto maybeHorizontalOffset = parseValue<Length>(c)) {
+                if (offset) {
+                    return makeShadow();
+                }
+
+                logInfo("parsed horizontal: {}", maybeHorizontalOffset);
+
+                eatWhitespace(c);
+
+                offset = Some(Pair{maybeHorizontalOffset.take(), try$(parseValue<Length>(c))});
+
+                logInfo("parsed full: {}", offset);
+
+                eatWhitespace(c);
+
+                if (auto maybeBlurRadius = parseValue<Length>(c)) {
+                    blurRadius = Some(maybeBlurRadius.take());
+                    eatWhitespace(c);
+                    logInfo("parsed blur: {}", blurRadius);
+                }
+
+                if (auto maybeSpreadDistance = parseValue<Length>(c)) {
+                    spreadDistance = Some(maybeSpreadDistance.take());
+                    logInfo("parsed spread: {}", spreadDistance);
+                }
+
+                iterRollback.disarm();
+                continue;
+            }
+
+            if (c.skip(Token::ident("inset"))) {
+                if (inset)
+                    return makeShadow();
+
+                iterRollback.disarm();
+                inset = true;
+                continue;
+            }
+
+            return makeShadow();
+        }
+    }
+};
+
+export template <>
+struct ValueSerializer<Shadow> {
+    static Res<> serialize(Io::TextWriter& w, Shadow const& value) {
+        try$(serializeValue(w, value.horizontalOffset));
+        try$(w.writeRune(' '));
+        try$(serializeValue(w, value.horizontalOffset));
+
+        if (value.blurRadius) {
+            try$(w.writeRune(' '));
+            try$(serializeValue(w, *value.blurRadius));
+        }
+
+        if (value.spreadDistance) {
+            try$(w.writeRune(' '));
+            try$(serializeValue(w, *value.spreadDistance));
+        }
+
+        if (value.color) {
+            try$(w.writeRune(' '));
+            try$(serializeValue(w, *value.color));
+        }
+
+        if (value.inset) {
+            try$(w.writeStr(" inset"s));
+        }
+
+        return Ok();
     }
 };
 

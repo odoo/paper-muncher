@@ -341,4 +341,44 @@ export struct ColorProperty : Property {
     }
 };
 
+// https://drafts.csswg.org/css-backgrounds/#propdef-box-shadow
+export struct BoxShadowProperty : Property {
+    using Value = Union<Keywords::None, Vec<Css::Shadow>>;
+
+    struct Registration : Property::Registration {
+        Registration()
+            : Property::Registration(Properties::BOX_SHADOW) {}
+
+        InitialValue initialValue() const override {
+            return "none"s;
+        }
+
+        Rc<Property> load(ComputedValues const& c) const override {
+            return makeRc<ColorProperty>(self(), c.color);
+        }
+
+        Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
+            return Ok(makeRc<BoxShadowProperty>(self(), try$(parseValue<Value>(c))));
+        }
+    };
+
+    Value _value;
+
+    BoxShadowProperty(Rc<Property::Registration> registration, Value value)
+        : Property(registration), _value(std::move(value)) {}
+
+    void apply(ComputedValues const& parent, ComputedValues& c, [[maybe_unused]] ComputationContext const& cx) const override {
+        (void)parent;
+        (void)c;
+    }
+
+    Res<> serialize(Io::TextWriter& w) const override {
+        return Css::serializeValue(w, _value);
+    }
+
+    void repr(Io::Emit& e) const override {
+        e("{}", _value);
+    }
+};
+
 } // namespace Vaev::Style

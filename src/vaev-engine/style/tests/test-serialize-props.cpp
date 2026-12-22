@@ -1,6 +1,7 @@
 #include <karm/test>
 
 import Vaev.Engine;
+import Karm.Logger;
 
 using namespace Karm;
 using namespace Karm::Literals;
@@ -63,6 +64,10 @@ test$("vaev-style-serialize-props") {
     // https://drafts.csswg.org/css-multicol-2/#columns
     try$(_expectSerialized(_driver, "columns", "calc(2em + 10px) 3", "calc(2em + 10px) 3"));
     try$(_expectSerialized(_driver, "columns", "3 calc(2em + 10px)", "calc(2em + 10px) 3"));
+
+    auto res = _expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0)", "10px 5px 5px rgb(255, 0, 0)");
+    logInfo("{}", res);
+    return res;
 
     return Ok();
 }
