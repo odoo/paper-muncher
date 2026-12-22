@@ -17,7 +17,7 @@ enum struct Suite {
 
 Async::Task<> entryPointAsync(Sys::Env& env, [[maybe_unused]] Async::CancellationToken ct) {
     auto suiteArg = Cli::option<Opt<Suite>>(Some('s'), "suite"s, "The type of test to run"s);
-    auto inputArg = Cli::operand<Str>("input"s, "Input file (default: stdin)"s, {"-"s});
+    auto inputsArg = Cli::operand<Vec<Str>>("inputs"s, "Input files, one test each (default: stdin)"s, Vec<Str>{"-"s});
 
     Cli::Command cmd{
         "html5lib-tests-runner"s,
@@ -25,7 +25,7 @@ Async::Task<> entryPointAsync(Sys::Env& env, [[maybe_unused]] Async::Cancellatio
         {
             Cli::Section{
                 "Runner Options"s,
-                {suiteArg, inputArg},
+                {suiteArg, inputsArg},
             },
         }
     };
@@ -37,25 +37,30 @@ Async::Task<> entryPointAsync(Sys::Env& env, [[maybe_unused]] Async::Cancellatio
     if (not suiteArg.value())
         co_return Error::invalidInput("test suite required");
 
-    auto input =
-        inputArg.value() == "-"
-            ? "fd:stdin"_url
-            : Ref::parseUrlOrPath(inputArg.value(), env.cwd());
-    auto inputString = co_try$(Sys::readAllText<Utf8>(input));
+    // Each input gets one line of output, so one process can run many tests.
+    for (auto& inputArg : inputsArg.value()) {
+        auto input =
+            inputArg == "-"
+                ? "fd:stdin"_url
+                : Ref::parseUrlOrPath(inputArg, env.cwd());
+        auto inputString = co_try$(Sys::readAllText<Utf8>(input));
 
-    Html5LibTest::Result result;
-    if (suiteArg.value() == Suite::TOKENIZER) {
-        result = co_try$(Html5LibTest::Tokenizer::run(inputString));
-    } else if (suiteArg.value() == Suite::TREE_CONSTRUCTION) {
-        result = co_try$(Html5LibTest::TreeConstruction::run(inputString));
-    } else {
-        co_return Error::invalidInput("no suite provided expected tokenizer or tree-construction");
+        Html5LibTest::Result result;
+        if (suiteArg.value() == Suite::TOKENIZER) {
+            result = co_try$(Html5LibTest::Tokenizer::run(inputString));
+        } else if (suiteArg.value() == Suite::TREE_CONSTRUCTION) {
+            result = co_try$(Html5LibTest::TreeConstruction::run(inputString));
+        } else {
+            co_return Error::invalidInput("no suite provided expected tokenizer or tree-construction");
+        }
+
+        Serde::Object json = {
+            {"reference"s, std::move(result.reference)},
+            {"actual"s, std::move(result.actual)},
+        };
+
+        co_try$(Io::format(Sys::out(), "{}\n", co_try$(Json::unparse(json))));
     }
 
-    Serde::Object json = {
-        {"reference"s, std::move(result.reference)},
-        {"actual"s, std::move(result.actual)},
-    };
-
-    co_return Json::unparse(Sys::out(), json);
+    co_return Ok();
 }
