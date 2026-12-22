@@ -168,4 +168,56 @@ export Style::Size const& logicalHeight(Style::ComputedValues const& style) {
     }
 }
 
+struct ResolvedBorderSize {
+    Opt<Au> size;
+    bool definite;
+};
+
+export ResolvedBorderSize resolveSize(Layout::Box const& box, Constraints const& constraints, Metrics const& metrics, Axis axis) {
+    if (auto known = constraints.knownSize.get(axis))
+        return ResolvedBorderSize{known, constraints.knownSizeIsDefinite.get(axis)};
+
+    auto minSize = metrics.minSize.get(axis).unwrapOr(0_au);
+    auto maxSize = metrics.maxSize.get(axis).unwrapOr(Limits<Au>::MAX);
+
+    if (auto const& [preferred] = metrics.size.inline_) {
+        return ResolvedBorderSize{
+            Some(clamp(preferred, minSize, maxSize)),
+            true
+        };
+    }
+
+    Opt<Au> stretch = stretchFitSize(
+        box,
+        axis,
+        constraints.availableSpace.get(axis),
+        constraints.containingBlock,
+        metrics.paddings.sum(axis) + metrics.borders.sum(axis)
+    );
+
+    if (axis == Axis::INLINE) {
+        Au autoSize = 0_au;
+        if (constraints.inlineAutoSizeBehavior == AutoSizeBehavior::STRETCH_FIT) {
+            autoSize = *stretch;
+        } else {
+            auto intrinsics = intrinsicSizes(box);
+            autoSize = clamp(autoSize, intrinsics.minContentSize, intrinsics.maxContentSize);
+        }
+
+        return ResolvedBorderSize{
+            Some(clamp(autoSize, minSize, maxSize)),
+            true,
+        };
+    } else {
+        if (constraints.blockAutoSizeBehavior == AutoSizeBehavior::STRETCH_FIT) {
+            return ResolvedBorderSize{
+                Some(clamp(stretch, minSize, maxSize)),
+                true,
+            };
+        } else {
+            return ResolvedBorderSize{NONE, false};
+        }
+    }
+}
+
 } // namespace Vaev::Layout2

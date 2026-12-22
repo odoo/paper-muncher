@@ -510,9 +510,11 @@ export struct BlockFormattingContext {
 
         auto finalBreakAfter = max(previousBreakAfter, box.style->break_->after);
 
+        auto blockContentSize = cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd;
+
         auto size = LogicalSize{
             usedInlineSize,
-            input.metrics.size.block.unwrapOr(cursor.height + metrics.paddings.blockEnd + metrics.borders.blockEnd),
+            input.metrics.size.block.unwrapOr(blockContentSize),
         };
 
         if (not blockOffset and size.block > 0_au) {
@@ -532,6 +534,7 @@ export struct BlockFormattingContext {
             .initialBreakBefore = initialBreakBefore,
             .breakState = Completed{
                 .pendingMargin = pendingMargin,
+                .blockContentSize = blockContentSize,
                 .finalBreakAfter = finalBreakAfter,
                 .bestBreakOpportunity = std::move(bestBreakOpportunity),
             },

@@ -9,6 +9,7 @@ namespace Vaev::Layout2 {
 
 struct Completed {
     PendingMargin pendingMargin;
+    Au blockContentSize;
     Style::BreakBetween finalBreakAfter;
     Opt<BreakOpportunity> bestBreakOpportunity;
 };

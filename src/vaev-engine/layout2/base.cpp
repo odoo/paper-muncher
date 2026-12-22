@@ -59,7 +59,7 @@ struct LogicalSize {
         }
     }
 
-    T const& get(Axis axis) {
+    T const& get(Axis axis) const {
         if (axis == Axis::INLINE)
             return inline_;
         else

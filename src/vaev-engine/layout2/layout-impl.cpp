@@ -40,7 +40,6 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<AvailableSpace> const
         .blockEnd = paddingBottom,
     };
 
-    // FIXME: Move the resolution of borders for computed values, this should just be a cast to Au.
     auto physicalBorders = Layout::computeBorders(box);
 
     // FIXME: Implement writing-mode translation
@@ -55,11 +54,9 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<AvailableSpace> const
     auto const _resolveSize = [&](auto const& inline_, auto const& block) {
         LogicalSize<Opt<Au>> size = {NONE, NONE};
 
-        // FIXME: Intrinsic sizing.
         size.inline_ = inline_.visit(
             [&](Style::PxPercent const& calc) -> Opt<Au> {
-                // FIXME: Handle empty containing block gracefully.
-                auto resolved = Layout::resolve(calc, containingBlock.inline_.unwrapOr(0_au));
+                auto resolved = try$(Layout::resolve(calc, containingBlock.inline_));
                 if (box.style->boxSizing == Keywords::CONTENT_BOX) {
                     return Some(resolved + paddings.sum(Axis::INLINE) + borders.sum(Axis::INLINE));
                 } else {
@@ -106,8 +103,7 @@ Metrics computeMetrics(Layout::Box const& box, LogicalSize<AvailableSpace> const
         // FIXME: Intrinsic sizing.
         size.block = block.visit(
             [&](Style::PxPercent const& calc) -> Opt<Au> {
-                // FIXME: Handle empty containing block gracefully.
-                auto resolved = Layout::resolve(calc, containingBlock.inline_.unwrapOr(0_au));
+                auto resolved = try$(Layout::resolve(calc, containingBlock.block));
                 if (box.style->boxSizing == Keywords::CONTENT_BOX) {
                     return Some(resolved + paddings.sum(Axis::BLOCK) + borders.sum(Axis::BLOCK));
                 } else {

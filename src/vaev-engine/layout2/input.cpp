@@ -21,6 +21,7 @@ enum struct AutoSizeBehavior {
 
 export struct Constraints {
     LogicalSize<Opt<Au>> knownSize = {NONE, NONE};
+    LogicalSize<bool> knownSizeIsDefinite = {true, true};
     LogicalSize<Opt<Au>> containingBlock = {NONE, NONE};
     LogicalSize<AvailableSpace> availableSpace = {MAX_CONTENT, MAX_CONTENT};
 
@@ -38,6 +39,7 @@ export struct Constraints {
 export struct Metrics {
     LogicalInsets<Au> borders;
     LogicalInsets<Au> paddings;
+    LogicalInsets<Opt<Au>> margins;
     LogicalSize<Opt<Au>> size;
     LogicalSize<Opt<Au>> minSize;
     LogicalSize<Opt<Au>> maxSize;
