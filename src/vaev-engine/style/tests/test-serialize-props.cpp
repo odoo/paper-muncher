@@ -65,9 +65,12 @@ test$("vaev-style-serialize-props") {
     try$(_expectSerialized(_driver, "columns", "calc(2em + 10px) 3", "calc(2em + 10px) 3"));
     try$(_expectSerialized(_driver, "columns", "3 calc(2em + 10px)", "calc(2em + 10px) 3"));
 
-    auto res = _expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0)", "10px 5px 5px rgb(255, 0, 0)");
-    logInfo("{}", res);
-    return res;
+    // https://drafts.csswg.org/css-backgrounds/#propdef-box-shadow
+    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0)", "10px 5px 5px rgb(255, 0, 0)"));
+    try$(_expectSerialized(_driver, "box-shadow", "rgb(255, 0, 0) 10px 5px", "10px 5px rgb(255, 0, 0)"));
+    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 6px", "10px 5px 6px"));
+    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 6px 7px", "10px 5px 6px 7px"));
+    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0), 10px 3px", "10px 5px 5px rgb(255, 0, 0), 10px 3px"));
 
     return Ok();
 }

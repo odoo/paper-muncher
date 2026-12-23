@@ -66,6 +66,7 @@ export RegisteredPropertySet const& defaultRegistry() {
         registry.registerProperty<DisplayProperty>();
         registry.registerProperty<TableLayoutProperty>();
         registry.registerProperty<CaptionSideProperty>();
+        registry.registerProperty<BoxShadowProperty>();
 
         // Transform
         registry.registerProperty<TransformOriginProperty>();

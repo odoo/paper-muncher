@@ -272,6 +272,76 @@ struct ValueSerializer<S> {
     }
 };
 
+// https://drafts.csswg.org/css-values-4/#mult-zero-plus
+export template <typename T>
+struct ZeroOrMore : Vec<T> {
+    using Vec<T>::Vec;
+};
+
+// https://drafts.csswg.org/css-values-4/#mult-one-plus
+export template <typename T>
+struct OneOrMore : Vec<T> {
+    using Vec<T>::Vec;
+};
+
+// https://drafts.csswg.org/css-values-4/#mult-comma
+export template <typename T>
+struct CommaSeparated : Vec<T> {
+    using Vec<T>::Vec;
+};
+
+export template <ValueParseable T>
+struct ValueParser<CommaSeparated<T>> {
+    static Res<CommaSeparated<T>> parse(Cursor<Sst>& c) {
+        CommaSeparated<T> result = {};
+
+        bool first = true;
+
+        while (true) {
+            auto rollback = c.rollbackPoint();
+
+            eatWhitespace(c);
+
+            if (c.ended()) {
+                return Ok(std::move(result));
+            }
+
+            if (first) {
+                first = false;
+            } else {
+                if (c.peek() == Token::COMMA) {
+                    c.next();
+                } else {
+                    return Ok(std::move(result));
+                }
+            }
+
+            auto maybeValue = parseValue<T>(c);
+            if (not maybeValue)
+                return Ok(std::move(result));
+            result.pushBack(maybeValue.take());
+            rollback.disarm();
+        }
+    }
+};
+
+export template <ValueSerializable T>
+struct ValueSerializer<CommaSeparated<T>> {
+    static Res<> serialize(Io::TextWriter& w, CommaSeparated<T> const& value) {
+        bool first = true;
+        for (auto& item : value) {
+            if (first) {
+                first = false;
+            } else {
+                try$(w.writeStr(", "s));
+            }
+
+            try$(serializeValue(w, item));
+        }
+        return Ok();
+    }
+};
+
 export template <typename T>
 struct ValueParser<Pair<T>> {
     static Res<Pair<T>> parse(Cursor<Sst>& c) {

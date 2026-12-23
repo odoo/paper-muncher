@@ -532,19 +532,17 @@ struct ValueParser<Shadow> {
         while (true) {
             auto iterRollback = c.rollbackPoint();
 
-            logInfo("iter");
-
             eatWhitespace(c);
+
+            if (c.ended())
+                return makeShadow();
 
             if (auto maybeColor = parseValue<Color>(c)) {
                 if (color)
                     return makeShadow();
 
-                iterRollback.disarm();
                 color = Some(maybeColor.take());
-
-                logInfo("parsed color: {}", color);
-
+                iterRollback.disarm();
                 continue;
             }
 
@@ -553,25 +551,19 @@ struct ValueParser<Shadow> {
                     return makeShadow();
                 }
 
-                logInfo("parsed horizontal: {}", maybeHorizontalOffset);
-
                 eatWhitespace(c);
 
                 offset = Some(Pair{maybeHorizontalOffset.take(), try$(parseValue<Length>(c))});
-
-                logInfo("parsed full: {}", offset);
 
                 eatWhitespace(c);
 
                 if (auto maybeBlurRadius = parseValue<Length>(c)) {
                     blurRadius = Some(maybeBlurRadius.take());
                     eatWhitespace(c);
-                    logInfo("parsed blur: {}", blurRadius);
                 }
 
                 if (auto maybeSpreadDistance = parseValue<Length>(c)) {
                     spreadDistance = Some(maybeSpreadDistance.take());
-                    logInfo("parsed spread: {}", spreadDistance);
                 }
 
                 iterRollback.disarm();
@@ -582,8 +574,8 @@ struct ValueParser<Shadow> {
                 if (inset)
                     return makeShadow();
 
-                iterRollback.disarm();
                 inset = true;
+                iterRollback.disarm();
                 continue;
             }
 
@@ -597,7 +589,7 @@ struct ValueSerializer<Shadow> {
     static Res<> serialize(Io::TextWriter& w, Shadow const& value) {
         try$(serializeValue(w, value.horizontalOffset));
         try$(w.writeRune(' '));
-        try$(serializeValue(w, value.horizontalOffset));
+        try$(serializeValue(w, value.verticalOffset));
 
         if (value.blurRadius) {
             try$(w.writeRune(' '));

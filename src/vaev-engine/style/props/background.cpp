@@ -343,7 +343,7 @@ export struct ColorProperty : Property {
 
 // https://drafts.csswg.org/css-backgrounds/#propdef-box-shadow
 export struct BoxShadowProperty : Property {
-    using Value = Union<Keywords::None, Vec<Css::Shadow>>;
+    using Value = Union<Keywords::None, Css::CommaSeparated<Css::Shadow>>;
 
     struct Registration : Property::Registration {
         Registration()
