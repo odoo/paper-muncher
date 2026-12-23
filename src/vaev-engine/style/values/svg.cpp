@@ -28,21 +28,6 @@ export using SvgMeetOrSlice = Css::SvgMeetOrSlice;
 // https://svgwg.org/svg2-draft/painting.html#SpecifyingPaint
 export using SvgPaint = Opt<Color>;
 
-export template <>
-struct ValueComputer<Css::SvgPaint> {
-    static SvgPaint compute(Css::SvgPaint const& value, Gfx::Color currentColor) {
-        return value.map([&](Css::Color const& color) {
-            return computeValue(color, currentColor);
-        });
-    }
-
-    static Css::SvgPaint specify(SvgPaint const& value) {
-        return value.map([](Color const& color) {
-            return specifyValue<Css::Color>(color);
-        });
-    }
-};
-
 export Opt<Gfx::Color> resolve(SvgPaint const& value, Gfx::Color currentColor) {
     return value.map([&](Color const& color) {
         return resolve(color, currentColor);

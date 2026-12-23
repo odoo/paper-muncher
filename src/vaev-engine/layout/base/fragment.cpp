@@ -672,13 +672,43 @@ export struct BoxFragment : Fragment {
     }
 
     // https://drafts.csswg.org/css-position-4/#paint-a-blocks-decorations
+    // https://drafts.csswg.org/css-backgrounds/#shadow-layers
     void paintDecoration(Gfx::Canvas& g) override {
+        Math::Rectf bound = borderBox().round().cast<f64>();
+        auto radii = metrics.radii.cast<f64>();
+
+        // Unless otherwise specified, drop shadows are only applied to the principal box. If the affected box has multiple
+        // fragments, the shadows are applied as specified in box-decoration-break.
+        // TODO: box-decoration-break
+        // FIXME: Right now we only check if it's not a pseudo element, there should be a `principal` flag on the box to be
+        //        exhaustive.
+        if (_box.origin->is<Gc::Ref<Dom::Element>>()) {
+            for (auto const& shadow : iterRev(style().backgrounds->boxShadow)) {
+                if (shadow.inset)
+                    continue;
+
+                g.push();
+
+                auto shadowBounds = bound.offset({shadow.horizontalOffset.value(), shadow.verticalOffset.value()});
+                if (auto const& [spread] = shadow.spreadDistance) {
+                    shadowBounds.width += spread.value();
+                    shadowBounds.height += spread.value();
+                }
+
+                g.fillStyle(Style::resolve(shadow.color, style().color));
+                g.fill(shadowBounds, radii);
+
+                if (auto const& [blurRadius] = shadow.blurRadius) {
+                    g.apply(Gfx::BlurFilter{.amount = blurRadius.value()});
+                }
+
+                g.pop();
+            }
+        }
+
         auto const& background = style().backgrounds;
 
         auto color = Style::resolve(background->color, style().color);
-
-        Math::Rectf bound = borderBox().round().cast<f64>();
-        auto radii = metrics.radii.cast<f64>();
 
         if (not color.transparent()) {
             // NOTE: Clearing the canvas is only sound for an opaque background,
@@ -703,6 +733,37 @@ export struct BoxFragment : Fragment {
 
             borders.radii = metrics.radii.cast<f64>();
             borders.paint(g, bound);
+        }
+
+        // the inner shadows of an element are drawn immediately above the background of that element
+        if (_box.origin->is<Gc::Ref<Dom::Element>>()) {
+            for (auto const& shadow : iterRev(style().backgrounds->boxShadow)) {
+                if (not shadow.inset)
+                    continue;
+
+                g.push();
+                g.clip(paddingBox().cast<f64>());
+
+                auto shadowBounds = bound.offset({shadow.horizontalOffset.value(), shadow.verticalOffset.value()});
+                // The shadow effects are applied front-to-back: the first shadow is on top and the others are layered behind.
+                if (auto const& [spread] = shadow.spreadDistance) {
+                    shadowBounds.width += spread.value();
+                    shadowBounds.height += spread.value();
+                }
+
+                g.fillStyle(Style::resolve(shadow.color, style().color));
+
+                g.beginPath();
+                g.rect(paddingBox().cast<f64>());
+                g.rect(shadowBounds, radii);
+                g.fill(Gfx::FillRule::EVENODD);
+
+                if (auto const& [blurRadius] = shadow.blurRadius) {
+                    g.apply(Gfx::BlurFilter{.amount = blurRadius.value()});
+                }
+
+                g.pop();
+            }
         }
     }
 

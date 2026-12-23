@@ -139,7 +139,7 @@ export struct Shadow {
     Px verticalOffset;
     Opt<Px> blurRadius;
     Opt<Px> spreadDistance;
-    Opt<Color> color;
+    Color color;
     bool inset;
 };
 
@@ -151,7 +151,8 @@ struct ValueComputer<Css::Shadow> {
             .verticalOffset = computeValue(value.verticalOffset, ctx),
             .blurRadius = computeValue(value.blurRadius, ctx),
             .spreadDistance = computeValue(value.spreadDistance, ctx),
-            .color = computeValue(value.color, currentColor),
+            // Specifies the color of the shadow. If the color is absent, it defaults to currentColor.
+            .color = computeValue(value.color.unwrapOr(Keywords::CURRENT_COLOR), currentColor),
             .inset = value.inset,
         };
     }
@@ -162,7 +163,7 @@ struct ValueComputer<Css::Shadow> {
             .verticalOffset = specifyValue<Css::Length>(value.verticalOffset),
             .blurRadius = specifyValue<Opt<Css::Length>>(value.blurRadius),
             .spreadDistance = specifyValue<Opt<Css::Length>>(value.spreadDistance),
-            .color = specifyValue<Opt<Css::Color>>(value.color),
+            .color = Some(specifyValue<Css::Color>(value.color)),
             .inset = value.inset,
         };
     }
