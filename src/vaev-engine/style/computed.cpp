@@ -66,6 +66,7 @@ export struct ComputedValues {
     struct Backgrounds {
         Color color = Gfx::ALPHA;
         Vec<BackgroundLayer> layers = {};
+        Vec<Shadow> boxShadow;
     };
 
     struct Borders {

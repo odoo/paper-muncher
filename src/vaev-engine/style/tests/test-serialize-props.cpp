@@ -70,7 +70,7 @@ test$("vaev-style-serialize-props") {
     try$(_expectSerialized(_driver, "box-shadow", "rgb(255, 0, 0) 10px 5px", "10px 5px rgb(255, 0, 0)"));
     try$(_expectSerialized(_driver, "box-shadow", "10px 5px 6px", "10px 5px 6px"));
     try$(_expectSerialized(_driver, "box-shadow", "10px 5px 6px 7px", "10px 5px 6px 7px"));
-    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0), 10px 3px", "10px 5px 5px rgb(255, 0, 0), 10px 3px"));
+    try$(_expectSerialized(_driver, "box-shadow", "10px 5px 5px rgb(255, 0, 0), inset 10px 3px", "10px 5px 5px rgb(255, 0, 0), 10px 3px inset"));
 
     return Ok();
 }

@@ -354,7 +354,14 @@ export struct BoxShadowProperty : Property {
         }
 
         Rc<Property> load(ComputedValues const& c) const override {
-            return makeRc<ColorProperty>(self(), c.color);
+            if (isEmpty(c.backgrounds->boxShadow)) {
+                return makeRc<BoxShadowProperty>(self(), Keywords::NONE);
+            } else {
+                Css::CommaSeparated<Css::Shadow> shadows = {c.backgrounds->boxShadow.len()};
+                for (auto const& shadow : c.backgrounds->boxShadow)
+                    shadows.pushBack(specifyValue<Css::Shadow>(shadow));
+                return makeRc<BoxShadowProperty>(self(), std::move(shadows));
+            }
         }
 
         Res<Rc<Property>> parse(Cursor<Css::Sst>& c) const override {
@@ -367,9 +374,19 @@ export struct BoxShadowProperty : Property {
     BoxShadowProperty(Rc<Property::Registration> registration, Value value)
         : Property(registration), _value(std::move(value)) {}
 
-    void apply(ComputedValues const& parent, ComputedValues& c, [[maybe_unused]] ComputationContext const& cx) const override {
-        (void)parent;
-        (void)c;
+    void apply(ComputedValues const&, ComputedValues& c, ComputationContext const& cx) const override {
+        c.backgrounds.cow().boxShadow = _value.visit(
+            [](Keywords::None) -> Vec<Shadow> {
+                return {};
+            },
+            [&](Css::CommaSeparated<Css::Shadow> const& shadows) {
+                Vec<Shadow> computed = {shadows.len()};
+                for (auto const& shadow : shadows) {
+                    computed.pushBack(computeValue(shadow, cx, c.color));
+                }
+                return computed;
+            }
+        );
     }
 
     Res<> serialize(Io::TextWriter& w) const override {

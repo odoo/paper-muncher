@@ -52,6 +52,24 @@ struct ValueComputer<Union<Ts...>> {
     }
 };
 
+// MARK: Opt -------------------------------------------------------------------
+
+export template <typename T>
+struct ValueComputer<Opt<T>> {
+    static auto compute(Opt<T> const& value, auto const& ctx) -> Opt<decltype(computeValue(value.expect(), ctx))> {
+        return value.map([&](auto const& inner) {
+            return computeValue(inner, ctx);
+        });
+    }
+
+    template <typename C>
+    static Opt<T> specify(Opt<C> const& value) {
+        return value.map([&](auto const& inner) {
+            return specifyValue<T>(inner);
+        });
+    }
+};
+
 // MARK: Vec -------------------------------------------------------------------
 
 export template <typename T>

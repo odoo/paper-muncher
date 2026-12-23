@@ -133,4 +133,39 @@ struct ValueComputer<Css::Border> {
     }
 };
 
+// https://drafts.csswg.org/css-backgrounds/#propdef-box-shadow
+export struct Shadow {
+    Px horizontalOffset;
+    Px verticalOffset;
+    Opt<Px> blurRadius;
+    Opt<Px> spreadDistance;
+    Opt<Color> color;
+    bool inset;
+};
+
+export template <>
+struct ValueComputer<Css::Shadow> {
+    static Shadow compute(Css::Shadow const& value, LengthContext auto const& ctx, Gfx::Color currentColor) {
+        return Shadow{
+            .horizontalOffset = computeValue(value.horizontalOffset, ctx),
+            .verticalOffset = computeValue(value.verticalOffset, ctx),
+            .blurRadius = computeValue(value.blurRadius, ctx),
+            .spreadDistance = computeValue(value.spreadDistance, ctx),
+            .color = computeValue(value.color, currentColor),
+            .inset = value.inset,
+        };
+    }
+
+    static Css::Shadow specify(Shadow const& value) {
+        return Css::Shadow{
+            .horizontalOffset = specifyValue<Css::Length>(value.horizontalOffset),
+            .verticalOffset = specifyValue<Css::Length>(value.verticalOffset),
+            .blurRadius = specifyValue<Opt<Css::Length>>(value.blurRadius),
+            .spreadDistance = specifyValue<Opt<Css::Length>>(value.spreadDistance),
+            .color = specifyValue<Opt<Css::Color>>(value.color),
+            .inset = value.inset,
+        };
+    }
+};
+
 } // namespace Vaev::Style
