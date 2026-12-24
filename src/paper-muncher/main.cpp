@@ -91,10 +91,10 @@ struct Cli::ValueParser<Math::Insets<Vaev::Style::Px>> {
         };
 
         return Ok(Math::Insets{
-            try$(compute(specified.start)),
             try$(compute(specified.top)),
             try$(compute(specified.end)),
             try$(compute(specified.bottom)),
+            try$(compute(specified.start)),
         });
     }
 };

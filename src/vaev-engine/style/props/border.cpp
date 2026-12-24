@@ -383,10 +383,10 @@ export struct BorderStyleProperty : Property {
             return makeRc<BorderStyleProperty>(
                 self(),
                 Math::Insets{
-                    c.borders->start.style,
-                    c.borders->end.style,
                     c.borders->top.style,
+                    c.borders->end.style,
                     c.borders->bottom.style,
+                    c.borders->start.style,
                 }
             );
         }
