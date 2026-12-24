@@ -1,0 +1,328 @@
+<tests>
+
+<test name="--margins matches @page margin, one value" flow="paginate">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .line {
+                    height: 10px;
+                    background-color: salmon;
+                }
+            </style>
+            <slot/>
+        </head>
+
+        <body>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <style>
+            @page {
+                margin: 10px;
+            }
+        </style>
+    </rendering>
+
+    <rendering margins="10px">
+        <style></style>
+    </rendering>
+
+    <error help="the margins are not ignored" margins="none">
+        <style></style>
+    </error>
+</test>
+
+<test name="--margins matches @page margin, two values: vertical, horizontal" flow="paginate">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .line {
+                    height: 10px;
+                    background-color: salmon;
+                }
+            </style>
+            <slot/>
+        </head>
+
+        <body>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <style>
+            @page {
+                margin: 10px 20px;
+            }
+        </style>
+    </rendering>
+
+    <rendering margins="10px 20px">
+        <style></style>
+    </rendering>
+
+    <error help="the margins are not ignored" margins="none">
+        <style></style>
+    </error>
+</test>
+
+<test name="--margins matches @page margin, three values: top, horizontal, bottom" flow="paginate">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .line {
+                    height: 10px;
+                    background-color: salmon;
+                }
+            </style>
+            <slot/>
+        </head>
+
+        <body>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <style>
+            @page {
+                margin: 10px 20px 30px;
+            }
+        </style>
+    </rendering>
+
+    <rendering margins="10px 20px 30px">
+        <style></style>
+    </rendering>
+
+    <error help="the margins are not ignored" margins="none">
+        <style></style>
+    </error>
+</test>
+
+<test name="--margins matches @page margin, four values: top, right, bottom, left" flow="paginate">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .line {
+                    height: 10px;
+                    background-color: salmon;
+                }
+            </style>
+            <slot/>
+        </head>
+
+        <body>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <style>
+            @page {
+                margin: 10px 20px 30px 40px;
+            }
+        </style>
+    </rendering>
+
+    <rendering margins="10px 20px 30px 40px">
+        <style></style>
+    </rendering>
+
+    <error help="the margins are not ignored" margins="none">
+        <style></style>
+    </error>
+</test>
+
+<test name="--margins matches @page margin, left and right only" flow="paginate">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .line {
+                    height: 10px;
+                    background-color: salmon;
+                }
+            </style>
+            <slot/>
+        </head>
+
+        <body>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+            <div class="line"></div>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <style>
+            @page {
+                margin: 0px 20px 0px 40px;
+            }
+        </style>
+    </rendering>
+
+    <rendering margins="0px 20px 0px 40px">
+        <style></style>
+    </rendering>
+
+    <error help="the margins are not ignored" margins="none">
+        <style></style>
+    </error>
+</test>
+
+</tests>

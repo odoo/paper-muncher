@@ -35,7 +35,8 @@ Renders one or more web documents to a print-ready file (typically PDF).
 - `--paper <name>`: Paper size of the output pages (default: `A4`). Use `--paper list` to display all supported standard
   paper sizes
 - `--orientation <orientation>`: `portrait` or `landscape` (default: `portrait`)
-- `--margins <margins>`: Page margins, in CSS units or as a named preset (default: `default`)
+- `--margins <margins>`: Page margins, in CSS units or as a named preset (default: `default`). Accepts one to four lengths
+  in the same order as the CSS `margin` property: `"<top> <right> <bottom> <left>"`
 - `--background <color>`: Background color of the output document (default: white for HTML, transparent for SVG)
 
 **Viewport Options:**
