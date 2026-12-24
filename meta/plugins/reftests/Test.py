@@ -18,6 +18,7 @@ SUPPORTED_PROPS = {
 
 SUPPORTED_CASE_PROPS = {
     "inputs": None,
+    "margins": None,
     "header": None,
     "header-size": None,
     "footer": None,
@@ -73,7 +74,7 @@ class TestCase:
         self.width = props.get("width", SUPPORTED_PROPS["width"])
         self.height = props.get("height", SUPPORTED_PROPS["height"])
         self.flow = props.get("flow", SUPPORTED_PROPS["flow"])
-        self.margins = props.get("margins", SUPPORTED_PROPS["margins"])
+        self.margins = caseProps.get("margins", props.get("margins", SUPPORTED_PROPS["margins"]))
         self.inputs = caseProps.get("inputs", SUPPORTED_CASE_PROPS["inputs"])
         self.header = caseProps.get("header", SUPPORTED_CASE_PROPS["header"])
         self.headerSize = caseProps.get("header-size", SUPPORTED_CASE_PROPS["header-size"])

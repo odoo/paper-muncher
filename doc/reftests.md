@@ -53,6 +53,7 @@ Rules:
 | Attribute | Values   | Default | Effect                                 |
 | --------- | -------- |---------| -------------------------------------- |
 | `help`    | string   | /       | Note/explanation shown in the report   |
+| `margins` | CSS margin value | unset | Overrides the test's `margins` for this case |
 | `skip`    | `"true"` | unset   | Skip this case only                    |
 
 Skipped cases are not run unless the suite is invoked with `--run-skipped`.
