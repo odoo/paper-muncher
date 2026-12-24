@@ -183,4 +183,79 @@
 
 </test>
 
+<test name="border-style: inherit keeps each side in place">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                }
+
+                .parent {
+                    border-width: 0;
+                    border-style: solid dashed none double;
+                }
+
+                .child {
+                    width: 60px;
+                    height: 60px;
+                    border-width: 12px;
+                    border-color: black;
+                }
+            </style>
+        </head>
+
+        <body>
+            <slot/>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div class="parent">
+            <div class="child" style="border-style: solid dashed none double"></div>
+        </div>
+    </rendering>
+
+    <rendering help="shorthand">
+        <div class="parent">
+            <div class="child" style="border-style: inherit"></div>
+        </div>
+    </rendering>
+
+    <rendering help="longhands">
+        <div class="parent">
+            <div class="child"
+                 style="border-top-style: inherit; border-right-style: inherit; border-bottom-style: inherit; border-left-style: inherit"></div>
+        </div>
+    </rendering>
+
+    <error help="only the top border">
+        <div class="parent">
+            <div class="child" style="border-style: solid none none none"></div>
+        </div>
+    </error>
+
+    <error help="only the right border">
+        <div class="parent">
+            <div class="child" style="border-style: none solid none none"></div>
+        </div>
+    </error>
+
+    <error help="only the bottom border">
+        <div class="parent">
+            <div class="child" style="border-style: none none solid none"></div>
+        </div>
+    </error>
+
+    <error help="only the left border">
+        <div class="parent">
+            <div class="child" style="border-style: none none none solid"></div>
+        </div>
+    </error>
+</test>
+
 </tests>
