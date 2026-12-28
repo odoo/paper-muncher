@@ -669,6 +669,27 @@ struct FlexFormatingContext : FormatingContext {
     FlexFormatingContext(Style::FlexDirection direction, Style::FlexWrap wrap)
         : _direction(direction), _wrap(wrap) {}
 
+    // XX. MARK: Sizing cache -------------------------------------------------
+
+    struct SizingCacheKey {
+        bool generateFragment;
+        IntrinsicSize intrinsic;
+        Math::Vec2<Opt<Au>> knownSize;
+        Vec2Au availableSpace;
+        Vec2Au containingBlock;
+
+        SizingCacheKey(Input const& input)
+            : generateFragment(input.generateFragment),
+              intrinsic(input.intrinsic),
+              knownSize(input.knownSize),
+              availableSpace(input.availableSpace),
+              containingBlock(input.containingBlock) {}
+
+        bool operator==(SizingCacheKey const&) const = default;
+    };
+
+    Opt<SizingCacheKey> _lastSizing = NONE;
+
     // XX. MARK: Generate flex items ----------------------------------
     Vec<FlexItem> _items = {};
 
@@ -1469,6 +1490,55 @@ struct FlexFormatingContext : FormatingContext {
 
     // XX. MARK: Commit --------------------------------------------------------
 
+    void _commitItem(FragmentBuilder& fragBuilder, Vec<Rc<PlaceholderFragment>>& outOfFlowChildren, Input const& input, FlexItem& flexItem, Vec2Au position) {
+        UsedSpacings usedSpacings{
+            .padding = flexItem.padding,
+            .borders = flexItem.borders,
+            .margin = flexItem.resolvedMargin(),
+        };
+
+        Input childInput{
+            .fragmentainer = input.fragmentainer,
+            .generateFragment = true,
+            .usedSpacings = usedSpacings,
+            .knownSize = {
+                Some(flexItem.usedSize.x),
+                Some(flexItem.usedSize.y),
+            },
+            .position = position,
+            .availableSpace = availableSpace,
+            .containingBlock = fa.buildPair(_usedMainSize, _usedCrossSize),
+            .runningPosition = input.runningPosition,
+            .pageNumber = input.pageNumber,
+        };
+
+        if (flexItem.box->style->position == Keywords::RELATIVE) {
+            childInput.position += relativePositionOffset(*flexItem.box, input.containingBlock);
+        }
+
+        input.fragmentainer->enterMonolithicBox();
+        auto output = layoutBorderBox(*flexItem.box, childInput);
+        input.fragmentainer->leaveMonolithicBox();
+
+        outOfFlowChildren.pushBack(output.outOfFlowStash);
+        fragBuilder.addChildIfAny(output.fragment);
+    }
+
+    // Commit a step which is entirely in the current fragmentainer.
+    void _commitStep(FragmentBuilder& fragBuilder, Vec<Rc<PlaceholderFragment>>& outOfFlowChildren, Input const& input, usize i, Au stepPosition) {
+        for (auto& flexItem : _stepItems(i)) {
+            Vec2Au position = {input.position.x + flexItem.position.x, stepPosition};
+            if (fa.isRowOriented) {
+                position.x += _lines[i].position.x;
+                position.y += flexItem.position.y;
+            } else {
+                position.x += first(_lines).position.x;
+                position.y += flexItem.getMargin(FlexItem::START_MAIN);
+            }
+            _commitItem(fragBuilder, outOfFlowChildren, input, flexItem, position);
+        }
+    }
+
     Opt<Rc<Fragment>> _commit(FragmentBuilder& fragBuilder, Vec<Rc<PlaceholderFragment>>& outOfFlowChildren, Input input) {
         if (not input.generateFragment)
             return NONE;
@@ -1480,36 +1550,7 @@ struct FlexFormatingContext : FormatingContext {
         //       the sizes, and will be done only when committing
         for (auto& flexLine : _lines) {
             for (auto& flexItem : flexLine.items) {
-                flexItem.position = flexItem.position + flexLine.position + input.position;
-
-                UsedSpacings usedSpacings{
-                    .padding = std::move(flexItem.padding),
-                    .borders = std::move(flexItem.borders),
-                    .margin = flexItem.resolvedMargin(),
-                };
-
-                Input childInput{
-                    .fragmentainer = input.fragmentainer,
-                    .generateFragment = true,
-                    .usedSpacings = usedSpacings,
-                    .knownSize = {
-                        Some(flexItem.usedSize.x),
-                        Some(flexItem.usedSize.y),
-                    },
-                    .position = flexItem.position,
-                    .availableSpace = availableSpace,
-                    .containingBlock = fa.buildPair(_usedMainSize, _usedCrossSize),
-                    .runningPosition = input.runningPosition,
-                    .pageNumber = input.pageNumber,
-                };
-
-                if (flexItem.box->style->position == Keywords::RELATIVE) {
-                    childInput.position += relativePositionOffset(*flexItem.box, input.containingBlock);
-                }
-
-                auto output = layoutBorderBox(*flexItem.box, childInput);
-                outOfFlowChildren.pushBack(output.outOfFlowStash);
-                fragBuilder.addChildIfAny(output.fragment);
+                _commitItem(fragBuilder, outOfFlowChildren, input, flexItem, flexItem.position + flexLine.position + input.position);
             }
         }
 
@@ -1531,74 +1572,374 @@ struct FlexFormatingContext : FormatingContext {
         }
     }
 
+    // XX. MARK: Fragmentation -------------------------------------------------
+    // https://www.w3.org/TR/css-flexbox-1/#pagination
+
+    // NOTE: A flex container is fragmented as a sequence of steps laid out one below the other: the flex lines of a
+    //       row container, or the flex items of a single-line column container. The items of a step are fragmented as
+    //       parallel flows, like the cells of a table row.
+    //       https://www.w3.org/TR/css-break-3/#parallel-flows
+
+    bool _isFragmentable(Input const& input) const {
+        if (input.knownSize.height)
+            return false;
+        // NOTE: The items of a reversed container are already in their visual order.
+        return fa.isRowOriented or _lines.len() == 1;
+    }
+
+    usize _stepsLen() const {
+        return fa.isRowOriented ? _lines.len() : first(_lines).items.len();
+    }
+
+    MutSlice<FlexItem> _stepItems(usize i) {
+        return fa.isRowOriented ? _lines[i].items : mutSub(first(_lines).items, i, i + 1);
+    }
+
+    Au _stepSize(usize i) {
+        if (fa.isRowOriented)
+            return _lines[i].crossSize;
+        auto& flexItem = first(_lines).items[i];
+        return flexItem.usedSize.y + flexItem.getMargin(FlexItem::BOTH_MAIN);
+    }
+
+    bool _isBreakAvoidedAfterStep(Box& box, usize i) {
+        auto isAvoid = [](auto const& value) {
+            return oneOf(value, Keywords::AVOID, Keywords::AVOID_PAGE);
+        };
+
+        if (isAvoid(box.style->break_->inside))
+            return true;
+
+        for (auto& flexItem : _stepItems(i))
+            if (isAvoid(flexItem.box->style->break_->after))
+                return true;
+
+        for (auto& flexItem : _stepItems(i + 1))
+            if (isAvoid(flexItem.box->style->break_->before))
+                return true;
+
+        return false;
+    }
+
+    struct StepOutput {
+        Au size = 0_au;
+        bool completelyLaidOut = true;
+        Vec<Opt<Breakpoint>> breakpoints = {};
+    };
+
+    // Lay out the part of a step which goes in the current fragmentainer.
+    // NOSPEC: The items are aligned to the start of the cross axis, except for the stretched ones.
+    StepOutput _layoutFragmentedStep(Box& box, FragmentBuilder& fragBuilder, Vec<Rc<PlaceholderFragment>>& outOfFlowChildren, Input const& input, usize i, Au stepPosition, MutCursor<Breakpoint> prev, MutCursor<Breakpoint> curr, bool atFragmentainerStart) {
+        StepOutput step;
+        Vec<Rc<Fragment>> stretchedFragments;
+        Vec2Au linePosition = fa.isRowOriented ? _lines[i].position : first(_lines).position;
+
+        auto breakpointOf = [](MutCursor<Breakpoint> parent, usize j) -> MutCursor<Breakpoint> {
+            if (not parent or j >= parent->children.len() or not parent->children[j])
+                return nullptr;
+            return &parent->children[j].expect();
+        };
+
+        auto isBeforeItem = [](Breakpoint const& breakpoint) {
+            return breakpoint.endIdx == 0;
+        };
+
+        auto items = _stepItems(i);
+        for (usize j = 0; j < items.len(); ++j) {
+            auto& flexItem = items[j];
+            auto& style = *flexItem.box->style;
+
+            // NOTE: Nothing is left of the items which ended in a previous fragmentainer. They don't take part in the
+            //       appeal of the next breakpoint either.
+            auto endOfItem = Breakpoint::bottomOfMonolithicBox(*flexItem.box).withAppeal(Breakpoint::Appeal::MAX);
+
+            auto itemPrev = breakpointOf(prev, j);
+            if (itemPrev and itemPrev->completelyLaidOut) {
+                step.breakpoints.pushBack(Some(endOfItem));
+                continue;
+            }
+            if (itemPrev and isBeforeItem(*itemPrev))
+                itemPrev = nullptr;
+
+            auto itemCurr = breakpointOf(curr, j);
+            if (itemCurr and itemCurr->completelyLaidOut)
+                itemCurr = nullptr;
+            if (itemCurr and isBeforeItem(*itemCurr))
+                continue;
+
+            UsedSpacings usedSpacings{
+                .padding = flexItem.padding,
+                .borders = flexItem.borders,
+                .margin = flexItem.resolvedMargin(),
+            };
+
+            // https://www.w3.org/TR/css-break-3/#break-margins
+            if (itemPrev or style.margin->top.is<Keywords::Auto>())
+                usedSpacings.margin.top = 0_au;
+            if (style.margin->bottom.is<Keywords::Auto>())
+                usedSpacings.margin.bottom = 0_au;
+
+            bool hasAutoHeight = style.sizing->height.is<Keywords::Auto>().has();
+            Opt<Au> knownHeight = NONE;
+            if (not itemPrev and not hasAutoHeight)
+                knownHeight = Some(flexItem.usedSize.y);
+
+            Input childInput{
+                .fragmentainer = input.fragmentainer,
+                .generateFragment = input.generateFragment,
+                .usedSpacings = usedSpacings,
+                .knownSize = {Some(flexItem.usedSize.x), knownHeight},
+                .position = {
+                    input.position.x + linePosition.x + flexItem.position.x,
+                    stepPosition + usedSpacings.margin.top,
+                },
+                .availableSpace = availableSpace,
+                .containingBlock = fa.buildPair(_usedMainSize, _usedCrossSize),
+                .runningPosition = input.runningPosition,
+                .pageNumber = input.pageNumber,
+                .breakpointTraverser = {itemPrev, itemCurr},
+                .pendingVerticalSizes = input.pendingVerticalSizes,
+                .atFragmentainerStart = atFragmentainerStart,
+            };
+
+            if (style.position == Keywords::RELATIVE)
+                childInput.position += relativePositionOffset(*flexItem.box, input.containingBlock);
+
+            auto output = layoutBorderBox(*flexItem.box, childInput);
+            step.size = max(step.size, output.size.y + usedSpacings.margin.vertical());
+
+            if (output.completelyLaidOut) {
+                step.breakpoints.pushBack(Some(endOfItem));
+            } else {
+                step.completelyLaidOut = false;
+                auto breakpoint = output.breakpoint.unwrapOr(Breakpoint::overflow());
+                step.breakpoints.pushBack(Some(breakpoint));
+            }
+
+            outOfFlowChildren.pushBack(output.outOfFlowStash);
+            if (output.fragment) {
+                auto align = style.aligns.alignSelf.keyword;
+                if (align == Style::Align::AUTO)
+                    align = box.style->aligns.alignItems.keyword;
+
+                if (fa.isRowOriented and hasAutoHeight and not flexItem.hasAnyCrossMarginAuto() and
+                    oneOf(align, Style::Align::STRETCH, Style::Align::NORMAL))
+                    stretchedFragments.pushBack(output.fragment.expect());
+
+                fragBuilder.addChildIfAny(output.fragment);
+            }
+        }
+
+        for (auto& fragment : stretchedFragments) {
+            if (auto boxFragment = fragment.is<BoxFragment>()) {
+                auto& metrics = boxFragment->metrics;
+                metrics.borderSize.y = max(metrics.borderSize.y, step.size - metrics.margin.vertical());
+            }
+        }
+
+        return step;
+    }
+
+    Output _fragment(Box& box, FragmentBuilder& fragBuilder, Vec<Rc<PlaceholderFragment>>& outOfFlowChildren, Input const& input, usize startAt, Opt<usize> stopAt) {
+        // NOTE: Only the sizing of the flex container is monolithic.
+        input.fragmentainer->leaveMonolithicBox();
+        Defer _ = [&] {
+            input.fragmentainer->enterMonolithicBox();
+        };
+
+        auto prevIteration = input.breakpointTraverser.prevIteration;
+        auto currIteration = input.breakpointTraverser.currIteration;
+        bool isDiscoveryMode = input.fragmentainer->isDiscoveryMode();
+        bool avoidBreakInside = oneOf(box.style->break_->inside, Keywords::AVOID, Keywords::AVOID_PAGE);
+
+        auto isInsideStep = [](MutCursor<Breakpoint> breakpoint, usize i) {
+            return breakpoint and breakpoint->advance == Breakpoint::Advance::DONT and breakpoint->endIdx == i + 1;
+        };
+
+        usize stepsLen = _stepsLen();
+        usize endAt = min(stopAt.unwrapOr(stepsLen), stepsLen);
+
+        Au blockSize = 0_au;
+        bool completelyLaidOut = endAt == stepsLen;
+        bool atFragmentainerStart = input.atFragmentainerStart;
+        Breakpoint currentBreakpoint;
+
+        for (usize i = startAt; i < endAt; ++i) {
+            Au stepPosition = input.position.y + blockSize;
+            Au stepSize = _stepSize(i);
+
+            bool startedInPrevFragmentainer = isInsideStep(prevIteration, i);
+            bool overflows = not input.fragmentainer->acceptsFit(stepPosition, stepSize, input.pendingVerticalSizes, false);
+            bool endsInNextFragmentainer = isDiscoveryMode ? overflows : isInsideStep(currIteration, i);
+
+            // NOTE: A step may overflow without offering any breakpoint, its items must still be aligned to the start for
+            //       them not to be placed after the end of the fragmentainer.
+            if (startedInPrevFragmentainer or endsInNextFragmentainer or overflows) {
+                auto step = _layoutFragmentedStep(
+                    box, fragBuilder, outOfFlowChildren, input, i, stepPosition,
+                    startedInPrevFragmentainer ? prevIteration : nullptr,
+                    endsInNextFragmentainer and not isDiscoveryMode ? currIteration : nullptr,
+                    atFragmentainerStart
+                );
+
+                if (isDiscoveryMode ? not step.completelyLaidOut : endsInNextFragmentainer) {
+                    blockSize += step.size;
+                    completelyLaidOut = false;
+                    if (isDiscoveryMode) {
+                        if (auto breakpoint = Breakpoint::fromChildren(std::move(step.breakpoints), i + 1, avoidBreakInside, false))
+                            currentBreakpoint.overrideIfBetter(breakpoint.take());
+                    }
+                    break;
+                }
+
+                if (startedInPrevFragmentainer)
+                    stepSize = step.size;
+            } else if (input.generateFragment) {
+                _commitStep(fragBuilder, outOfFlowChildren, input, i, stepPosition);
+            }
+
+            blockSize += stepSize;
+            if (stepSize > 0_au)
+                atFragmentainerStart = false;
+
+            if (i + 1 < stepsLen)
+                currentBreakpoint.overrideIfBetter(Breakpoint::classB(i + 1, _isBreakAvoidedAfterStep(box, i)));
+        }
+
+        Vec2Au size = {fa.isRowOriented ? _usedMainSize : _usedCrossSize, blockSize};
+        auto fragment = fragBuilder.buildBoxFromInput(input, size);
+        if (not prevIteration)
+            _appendOutOfFlowChildren(box, outOfFlowChildren, fragBuilder);
+
+        return {
+            .fragment = fragment,
+            .size = size,
+            .completelyLaidOut = completelyLaidOut,
+            .breakpoint = Some(completelyLaidOut ? Breakpoint::bottomOfMonolithicBox(box) : currentBreakpoint),
+            .outOfFlowStash = std::move(outOfFlowChildren),
+        };
+    }
+
     // MARK: Public API --------------------------------------------------------
 
     // FIXME: auto, min and max content values for flex container dimensions are not working as in Chrome; add tests
-    Output run(Box& box, Input input, [[maybe_unused]] usize startAt, [[maybe_unused]] Opt<usize> stopAt) override {
+    Output run(Box& box, Input input, usize startAt, Opt<usize> stopAt) override {
         auto fragBuilder = FragmentBuilder{box};
         Vec<Rc<PlaceholderFragment>> outOfFlowChildren = {};
 
-        // HACK: Quick reset for formating context reuse.
-        //       Proper reset logic to be implemented in a future commit.
-        *this = {box.style->flex->direction, box.style->flex->wrap};
+        // NOTE: Must be checked before entering the monolithic box, breaks are never allowed inside of it.
+        bool allowBreak = input.fragmentainer->allowBreak() and input.intrinsic == IntrinsicSize::AUTO;
+        bool isDiscoveryMode = allowBreak and input.fragmentainer->isDiscoveryMode();
+        auto prevIteration = allowBreak ? input.breakpointTraverser.prevIteration : nullptr;
+        auto currIteration = allowBreak ? input.breakpointTraverser.currIteration : nullptr;
 
         input.fragmentainer->enterMonolithicBox();
         Defer _ = [&] {
             input.fragmentainer->leaveMonolithicBox();
         };
 
-        // 1. Generate anonymous flex items
-        // NOTE: Done during box building phase
+        // NOTE: The sizing doesn't depend on fragmentation, it is shared by all the fragments of the flex container.
+        SizingCacheKey sizingKey{input};
+        if (_lastSizing == sizingKey) {
+            for (auto& c : box.children())
+                lookForRunningPosition(input, c);
+        } else {
+            // HACK: Quick reset for formating context reuse.
+            //       Proper reset logic to be implemented in a future commit.
+            *this = {box.style->flex->direction, box.style->flex->wrap};
 
-        // XX. Populate flex items list
-        _generateFlexItems(input, box, input.containingBlock);
+            // 1. Generate anonymous flex items
+            // NOTE: Done during box building phase
 
-        try$(returnIfNoFlexItems(box, fragBuilder, outOfFlowChildren, input));
+            // XX. Populate flex items list
+            _generateFlexItems(input, box, input.containingBlock);
 
-        // 2. Determine the available main and cross space for the flex items.
-        _determineAvailableMainAndCrossSpace(input);
+            try$(returnIfNoFlexItems(box, fragBuilder, outOfFlowChildren, input));
 
-        // 3. Determine the flex base size and hypothetical main size of each item
-        _determineFlexBaseSizeAndHypotheticalMainSize(box, input);
+            // 2. Determine the available main and cross space for the flex items.
+            _determineAvailableMainAndCrossSpace(input);
 
-        // 4. Determine the main size of the flex container
-        _determineMainSize(input, box);
+            // 3. Determine the flex base size and hypothetical main size of each item
+            _determineFlexBaseSizeAndHypotheticalMainSize(box, input);
 
-        // 5. Collect flex items into flex lines
-        _collectFlexItemsIntoFlexLines();
+            // 4. Determine the main size of the flex container
+            _determineMainSize(input, box);
 
-        // 6. Resolve the flexible lengths
-        _resolveFlexibleLengths();
+            // 5. Collect flex items into flex lines
+            _collectFlexItemsIntoFlexLines();
 
-        // 7. Determine the hypothetical cross size of each item
-        _determineHypotheticalCrossSize(input);
+            // 6. Resolve the flexible lengths
+            _resolveFlexibleLengths();
 
-        // 8. Calculate the cross size of each flex line
-        _calculateCrossSizeOfEachFlexLine(input);
+            // 7. Determine the hypothetical cross size of each item
+            _determineHypotheticalCrossSize(input);
 
-        // 9. Handle 'align-content: stretch'.
-        _handleAlignContentStretch(input, box);
+            // 8. Calculate the cross size of each flex line
+            _calculateCrossSizeOfEachFlexLine(input);
 
-        // 10. Collapse visibility:collapse items.
-        _collapseVisibilityCollapseItems();
+            // 9. Handle 'align-content: stretch'.
+            _handleAlignContentStretch(input, box);
 
-        // 11. Determine the used cross size of each flex item.
-        _determineUsedCrossSize(box, input);
+            // 10. Collapse visibility:collapse items.
+            _collapseVisibilityCollapseItems();
 
-        // 12. Distribute any remaining free space
-        _distributeRemainingFreeSpace(box, input);
+            // 11. Determine the used cross size of each flex item.
+            _determineUsedCrossSize(box, input);
 
-        // 13. Resolve cross-axis auto margins.
-        _resolveCrossAxisAutoMargins();
+            // 12. Distribute any remaining free space
+            _distributeRemainingFreeSpace(box, input);
 
-        // 14. Align all flex items along the cross-axis.
-        _alignAllFlexItems(box);
+            // 13. Resolve cross-axis auto margins.
+            _resolveCrossAxisAutoMargins();
 
-        // 15. Determine the flex container's used cross size
-        _determineFlexContainerUsedCrossSize(input, box);
+            // 14. Align all flex items along the cross-axis.
+            _alignAllFlexItems(box);
 
-        // 16. Align all flex lines
-        _alignAllFlexLines(box);
+            // 15. Determine the flex container's used cross size
+            _determineFlexContainerUsedCrossSize(input, box);
+
+            // 16. Align all flex lines
+            _alignAllFlexLines(box);
+
+            _lastSizing = Some(sizingKey);
+        }
+
+        Vec2Au usedSize = fa.buildPair(_usedMainSize, _usedCrossSize);
+
+        // XX. Fragment
+        bool isFragmented =
+            prevIteration or
+            (currIteration and not currIteration->completelyLaidOut) or
+            not input.fragmentainer->acceptsFit(input.position.y, usedSize.y, input.pendingVerticalSizes, false);
+
+        if (allowBreak and isFragmented) {
+            // Nothing is left of a flex container which ended in a previous fragmentainer.
+            if (prevIteration and prevIteration->completelyLaidOut)
+                return {
+                    .fragment = NONE,
+                    .size = {usedSize.x, 0_au},
+                    .completelyLaidOut = true,
+                    .breakpoint = Some(Breakpoint::bottomOfMonolithicBox(box)),
+                };
+
+            if (_isFragmentable(input))
+                return _fragment(box, fragBuilder, outOfFlowChildren, input, startAt, stopAt);
+
+            if (isDiscoveryMode and
+                not input.fragmentainer->acceptsFit(
+                    input.position.y,
+                    usedSize.y,
+                    input.pendingVerticalSizes,
+                    input.atFragmentainerStart
+                )) {
+                return {
+                    .fragment = NONE,
+                    .size = {},
+                    .completelyLaidOut = false,
+                    .breakpoint = Some(Breakpoint::overflow()),
+                };
+            }
+        }
 
         // XX. Commit
         auto fragment = _commit(fragBuilder, outOfFlowChildren, input);
@@ -1606,7 +1947,7 @@ struct FlexFormatingContext : FormatingContext {
 
         return {
             .fragment = fragment,
-            .size = fa.buildPair(_usedMainSize, _usedCrossSize),
+            .size = usedSize,
             .completelyLaidOut = true,
             .breakpoint = Some(Breakpoint::bottomOfMonolithicBox(box)),
             .outOfFlowStash = std::move(outOfFlowChildren),

@@ -1,0 +1,245 @@
+<tests>
+
+<test name="flex-items-continue-on-next-pages" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; margin: 5px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference: boxes in normal flow, split over 3 pages">
+        <div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/>
+    </rendering>
+
+    <rendering help="content of a flex item continues on the next pages">
+        <div class="flex"><div class="col"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div>
+    </rendering>
+
+    <rendering help="same with flex-wrap and a 100% flex item, as Bootstrap does (.row > .col-12)">
+        <div class="flex" style="flex-wrap: wrap"><div class="full"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div>
+    </rendering>
+
+    <rendering help="nested flex containers">
+        <div class="flex"><div class="col"><div class="flex"><div class="col"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div></div></div>
+    </rendering>
+
+    <rendering help="break inside an item of a column container">
+        <div class="flex" style="flex-direction: column"><div><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div>
+    </rendering>
+
+</test>
+
+<test name="flex-lines-and-items-without-margins" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference: boxes in normal flow, split over 3 pages">
+        <div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/>
+    </rendering>
+
+    <rendering help="a table which is itself a flex item">
+        <div class="flex" style="align-items: flex-start"><table><tbody><tr><td><div class="box a"/></td></tr><tr><td><div class="box b"/></td></tr><tr><td><div class="box c"/></td></tr><tr><td><div class="box a"/></td></tr><tr><td><div class="box b"/></td></tr><tr><td><div class="box c"/></td></tr></tbody></table></div>
+    </rendering>
+
+    <rendering help="break between flex lines">
+        <div class="flex" style="flex-wrap: wrap"><div class="full"><div class="box a"/></div><div class="full"><div class="box b"/></div><div class="full"><div class="box c"/></div><div class="full"><div class="box a"/></div><div class="full"><div class="box b"/></div><div class="full"><div class="box c"/></div></div>
+    </rendering>
+
+    <rendering help="break between the items of a column container">
+        <div class="flex" style="flex-direction: column"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div>
+    </rendering>
+
+</test>
+
+<test name="flex-items-are-parallel-flows" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; margin: 5px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference: a short column next to a longer one">
+        <table><tbody><tr><td class="half a" style="height: 50px"/><td class="half c"/></tr><tr><td class="half b" style="height: 50px"/><td class="half "/></tr><tr><td class="half c" style="height: 50px"/><td class="half "/></tr><tr><td class="half a" style="height: 50px"/><td class="half "/></tr><tr><td class="half b" style="height: 50px"/><td class="half "/></tr></tbody></table>
+    </rendering>
+
+    <rendering help="the item which ended on the first page is not repeated on the next ones">
+        <div class="flex" style="align-items: flex-start"><div class="half"><div class="a" style="height: 50px"/><div class="b" style="height: 50px"/><div class="c" style="height: 50px"/><div class="a" style="height: 50px"/><div class="b" style="height: 50px"/></div><div class="half"><div class="c" style="height: 50px"/></div></div>
+    </rendering>
+
+</test>
+
+<test name="stretched-flex-items" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; margin: 5px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div style="margin-left: 100px"><div class="c" style="height: 50px"/><div class="c" style="height: 50px"/><div style="height: 50px"/></div>
+    </rendering>
+
+    <rendering help="a stretched item fills the fragment of its line on the page where it ends">
+        <div class="flex"><div class="half"><div style="height: 50px"/><div style="height: 50px"/><div style="height: 50px"/></div><div class="half c"><div style="height: 20px"/></div></div>
+    </rendering>
+
+</test>
+
+<test name="content-after-fragmented-flex" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/>
+    </rendering>
+
+    <rendering help="the flex container starts and ends in the middle of a page">
+        <div class="box a"/><div class="flex"><div class="col"><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div><div class="box a"/>
+    </rendering>
+
+</test>
+
+<test name="monolithic-boxes-move-to-next-page" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; }
+                .flex { display: flex; }
+                .col { flex: 1 1 0; }
+                .full { flex: 0 0 100%; max-width: 100%; }
+                .half { width: 50%; }
+                .box { height: 40px; margin: 5px; }
+                .tall { height: 80px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: rebeccapurple; }
+                .page { height: 100px; position: relative; }
+                .page > div { position: absolute; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div class="page"><div class="a" style="width: 50px; height: 40px"/></div><div class="b" style="width: 80px; height: 80px"/>
+    </rendering>
+
+    <rendering help="flex container">
+        <div class="a" style="width: 50px; height: 40px"/><div class="flex"><div class="b" style="width: 80px; height: 80px"/></div>
+    </rendering>
+
+    <rendering help="flex container with a definite height, it can not be fragmented">
+        <div class="a" style="width: 50px; height: 40px"/><div class="flex" style="height: 80px"><div class="b" style="width: 80px"/></div>
+    </rendering>
+
+    <rendering help="replaced element">
+        <div class="a" style="width: 50px; height: 40px"/><svg xmlns="http://www.w3.org/2000/svg" style="display: block" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="lightseagreen"/></svg>
+    </rendering>
+
+    <rendering help="line box">
+        <div class="a" style="width: 50px; height: 40px"/><div><span class="b" style="display: inline-block; width: 80px; height: 80px"/></div>
+    </rendering>
+
+</test>
+
+</tests>
