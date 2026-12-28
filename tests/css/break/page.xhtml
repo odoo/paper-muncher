@@ -332,4 +332,29 @@
     </rendering>
 </test>
 
+<test name="overflow-in-break-inside-avoid" width="200px" height="100px" flow="paginate" margins="none">
+<container>
+    <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <style>
+            html, body { margin: 0; background: white; font-size: 0; }
+            .a { height: 40px; background: salmon; }
+            .b { display: inline-block; width: 80px; height: 40px; background: lightseagreen; }
+        </style>
+    </head>
+    <body>
+        <slot/>
+    </body>
+    </html>
+</container>
+
+<rendering help="reference">
+    <div class="a"/><div class="a"/><div style="break-before: page"><span class="b"/></div>
+</rendering>
+
+<rendering help="a box taller than the page must be broken even if it should be avoided, nothing can be lost">
+    <div style="break-inside: avoid"><div class="a"/><div class="a"/><div><div><span class="b"/></div></div></div>
+</rendering>
+</test>
+
 </tests>

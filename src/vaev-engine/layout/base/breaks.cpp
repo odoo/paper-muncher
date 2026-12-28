@@ -121,8 +121,9 @@ export struct Breakpoint {
             .advance = Advance::DONT,
         };
 
+        // NOTE: Avoiding a break must not make an overflow more appealing.
         if (isAvoid)
-            b.appeal = Appeal::AVOID;
+            b.appeal = min(b.appeal, Appeal::AVOID);
 
         return b;
     }
@@ -146,8 +147,9 @@ export struct Breakpoint {
             .advance = advance ? Advance::WITH_CHILDREN : Advance::DONT
         };
 
+        // NOTE: Avoiding a break must not make an overflow more appealing.
         if (isAvoid)
-            b.appeal = Appeal::AVOID;
+            b.appeal = min(b.appeal, Appeal::AVOID);
 
         return Some(std::move(b));
     }
