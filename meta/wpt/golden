@@ -95,7 +95,6 @@
 /css/css-color/color-002.html
 /css/css-color/color-003.html
 /css/css-color/color-mix-basic-001.html
-/css/css-color/color-mix-currentcolor-001.html
 /css/css-color/color-mix-currentcolor-003.html
 /css/css-color/hex-001.html
 /css/css-color/hex-002.html
@@ -147,13 +146,11 @@
 /css/css-color/t421-rgb-hex3-a.xht
 /css/css-color/t421-rgb-hex3-expand-b.xht
 /css/css-color/t421-rgb-hex6-a.xht
-/css/css-color/t422-rgba-a0.0-a.xht
 /css/css-color/t422-rgba-a0.6-a.xht
 /css/css-color/t422-rgba-a1.0-a.xht
 /css/css-color/t422-rgba-func-int-a.xht
 /css/css-color/t422-rgba-func-no-mixed-f.xht
 /css/css-color/t422-rgba-func-pct-a.xht
-/css/css-color/t423-transparent-1-a.xht
 /css/css-color/t424-hsl-basic-a.xht
 /css/css-color/t424-hsl-parsing-f.xht
 /css/css-color/t424-hsl-values-b-1.html
