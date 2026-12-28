@@ -101,6 +101,14 @@ Output fragmentEmptyBox(Fragmentainer const& fc, FragmentBuilder& fragBuilder, I
         input.knownSize.width.unwrapOr(0_au),
         input.knownSize.height.unwrapOr(0_au),
     };
+    if (not fc.allowBreak()) {
+        return Output{
+            .fragment = fragBuilder.buildBoxFromInput(input, knownSize),
+            .size = knownSize,
+            .completelyLaidOut = true,
+        };
+    }
+
     if (fc.isDiscoveryMode()) {
         // FIXME: The rest of the box should continue on the next fragmentainer instead of being dropped.
         bool fitsInEmptyFragmentainer = knownSize.y + input.pendingVerticalSizes <= fc.size().y;
