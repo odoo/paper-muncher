@@ -1771,11 +1771,12 @@ struct FlexFormatingContext : FormatingContext {
 
             bool startedInPrevFragmentainer = isInsideStep(prevIteration, i);
             bool overflows = not input.fragmentainer->acceptsFit(stepPosition, stepSize, input.pendingVerticalSizes, false);
-            bool endsInNextFragmentainer = isDiscoveryMode ? overflows : isInsideStep(currIteration, i);
+            bool endsInNextFragmentainer = not isDiscoveryMode and isInsideStep(currIteration, i);
 
             // NOTE: A step may overflow without offering any breakpoint, its items must still be aligned to the start for
             //       them not to be placed after the end of the fragmentainer.
-            if (startedInPrevFragmentainer or endsInNextFragmentainer or overflows) {
+            // NOTE: The content of the items may overflow them, only laying them out tells if everything fits.
+            if (startedInPrevFragmentainer or endsInNextFragmentainer or overflows or isDiscoveryMode) {
                 auto step = _layoutFragmentedStep(
                     box, fragBuilder, outOfFlowChildren, input, i, stepPosition,
                     startedInPrevFragmentainer ? prevIteration : nullptr,
@@ -1911,6 +1912,7 @@ struct FlexFormatingContext : FormatingContext {
         bool isFragmented =
             prevIteration or
             (currIteration and not currIteration->completelyLaidOut) or
+            isDiscoveryMode or
             not input.fragmentainer->acceptsFit(input.position.y, usedSize.y, input.pendingVerticalSizes, false);
 
         if (allowBreak and isFragmented) {

@@ -242,6 +242,37 @@
 
 </test>
 
+<test name="flex-items-overflowed-by-their-content" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                .a { height: 60px; background: salmon; }
+                .b { background: lightseagreen; }
+                .c { height: 20px; background: rebeccapurple; }
+                .big { display: inline-block; width: 80px; height: 30px; background: lightseagreen; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div class="a"/><div class="c"/><div style="break-before: page"><span class="big"/></div>
+    </rendering>
+
+    <rendering help="the content of an item which is taller than the item isn't cut by the end of the page">
+        <div class="a"/><div class="c"/><div style="display: flex"><div style="height: 10px"><span class="big"/></div></div>
+    </rendering>
+
+    <rendering help="same with the overflowing box deeper in the item">
+        <div class="a"/><div class="c"/><div style="display: flex"><div><div style="height: 10px"><span class="big"/></div></div></div>
+    </rendering>
+</test>
+
 <test name="margins-of-nested-flex-items" width="200px" height="100px" margins="none">
     <container>
         <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
