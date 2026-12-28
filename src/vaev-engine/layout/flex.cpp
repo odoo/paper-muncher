@@ -451,7 +451,6 @@ struct FlexItem {
     // NOTE: not present in spec
     Au getCrossSizeMinMaxContentContribution(bool isMin, Vec2Au containerSize) {
         Au contentContribution =
-            getMargin(BOTH_MAIN) +
             fa.crossAxis(
                 isMin
                     ? minContentSize
@@ -465,16 +464,18 @@ struct FlexItem {
                 Layout::resolve(
                     *crossAxisCalc,
                     fa.crossAxis(containerSize)
-                ) + getMargin(BOTH_CROSS)
+                )
             );
         }
 
+        // NOTE: The min and max sizes don't include the margins.
         auto [minSize, maxSize] = getMinMaxPrefferedSize(not fa.isRowOriented, containerSize);
         return clamp(
-            contentContribution,
-            minSize,
-            maxSize
-        );
+                   contentContribution,
+                   minSize,
+                   maxSize
+               ) +
+               getMargin(BOTH_CROSS);
     }
 
     // https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-flex-start
@@ -1261,12 +1262,12 @@ struct FlexFormatingContext : FormatingContext {
                     fa.crossAxis(flexItem.usedSize) = flexItem.getCrossSizeMinMaxContentContribution(
                         true,
                         availableSpace
-                    );
+                    ) - flexItem.getMargin(FlexItem::BOTH_CROSS);
                 } else if (input.intrinsic == IntrinsicSize::MAX_CONTENT) {
                     fa.crossAxis(flexItem.usedSize) = flexItem.getCrossSizeMinMaxContentContribution(
                         false,
                         availableSpace
-                    );
+                    ) - flexItem.getMargin(FlexItem::BOTH_CROSS);
                 } else {
                     fa.crossAxis(flexItem.usedSize) = fa.crossAxis(flexItem.speculativeSize);
                 }

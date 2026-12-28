@@ -242,4 +242,35 @@
 
 </test>
 
+<test name="margins-of-nested-flex-items" width="200px" height="100px" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font-size: 0; }
+                .a { height: 60px; background: salmon; }
+                .b { background: lightseagreen; }
+                .c { height: 20px; background: rebeccapurple; }
+                .big { display: inline-block; width: 80px; height: 30px; background: lightseagreen; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div style="height: 8px"/><div class="b" style="height: 20px"/><div style="height: 8px"/><div class="c"/>
+    </rendering>
+
+    <rendering help="the margins of the items count in the height of a row nested in a column">
+        <div style="display: flex; flex-direction: column"><div style="display: flex"><div class="b" style="width: 200px; height: 20px; margin: 8px 0"/></div><div class="c"/></div>
+    </rendering>
+
+    <rendering help="same with a block in between">
+        <div style="display: flex; flex-direction: column"><div><div style="display: flex; align-items: flex-start"><div class="b" style="width: 200px; height: 20px; margin: 8px 0"/></div></div><div class="c"/></div>
+    </rendering>
+</test>
+
 </tests>
