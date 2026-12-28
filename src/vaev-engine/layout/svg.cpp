@@ -349,6 +349,9 @@ struct SvgFormatingContext : FormatingContext {
     }
 
     Output run(Box& box, Input input, [[maybe_unused]] usize startAt, [[maybe_unused]] Opt<usize> stopAt) override {
+        // NOTE: Must be checked before entering the monolithic box, breaks are never allowed inside of it.
+        bool isDiscoveryMode = input.fragmentainer->isDiscoveryMode();
+
         input.fragmentainer->enterMonolithicBox();
         Defer _ = [&] {
             input.fragmentainer->leaveMonolithicBox();
@@ -363,7 +366,7 @@ struct SvgFormatingContext : FormatingContext {
 
         auto fragment = _commitRoot(input, box, input.position, size);
 
-        if (input.fragmentainer->allowBreak() and
+        if (isDiscoveryMode and
             not input.fragmentainer->acceptsFit(
                 input.position.y,
                 size.y,
