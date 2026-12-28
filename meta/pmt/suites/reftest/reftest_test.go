@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pmt/core"
+	"pmt/core/coretest"
 	"pmt/model"
 )
 
@@ -93,9 +94,9 @@ done
 
 func TestJobs(t *testing.T) {
 	dir := t.TempDir()
-	*testsDir = dir
-	*binary = filepath.Join(dir, "paper-muncher")
-	if err := os.WriteFile(*binary, []byte(fakePaperMuncher), 0o755); err != nil {
+	coretest.SetFlag(t, testsDir, dir)
+	coretest.SetFlag(t, core.PaperMuncher, filepath.Join(dir, "paper-muncher"))
+	if err := os.WriteFile(*core.PaperMuncher, []byte(fakePaperMuncher), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	page := `<tests>

@@ -28,12 +28,15 @@ names:
   pmt run --reftest-filter flex reftest
   pmt run -j 4 --timeout 30s --reftest-isolated reftest
 
+--timeout does not apply to wpt.
+
 flags:
 `
 
 var (
 	workers = core.Flags.Int("j", 0, "how many jobs run at the same time, 0 means the number of CPUs")
 	timeout = core.Flags.Duration("timeout", 10*time.Second, "time limit of one test")
+	strict  = core.Flags.Bool("strict", false, "every test that does not pass fails the run, also the known failures")
 )
 
 func cmdRun(suites []core.Suite, args []string, stdout, stderr io.Writer) int {
@@ -72,6 +75,7 @@ func cmdRun(suites []core.Suite, args []string, stdout, stderr io.Writer) int {
 	runner := &core.Runner{
 		NumWorkers: *workers,
 		Timeout:    *timeout,
+		Strict:     *strict,
 		Reporters:  []core.Reporter{report.NewTerminal(stdout)},
 	}
 	summaries, err := runner.Run(ctx, runInfo(ctx), picked)

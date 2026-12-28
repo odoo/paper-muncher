@@ -1,0 +1,2 @@
+[wptrunner.products]
+paper_muncher = paper_muncher_wpt:product

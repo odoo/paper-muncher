@@ -16,7 +16,6 @@ import (
 var (
 	testsDir   = core.Flags.String("reftest-dir", "tests", "the folder with the reftest files")
 	filter     = core.Flags.String("reftest-filter", "", "run only the test files whose path matches this regexp, like go test -run")
-	binary     = core.Flags.String("reftest-binary", "paper-muncher", "the paper-muncher program that renders the tests")
 	runSkipped = core.Flags.Bool("reftest-run-skipped", false, "also run the tests marked skip")
 	isolated   = core.Flags.Bool("reftest-isolated", false, "render each case in its own paper-muncher process: about 2x slower, but no case can affect another")
 )

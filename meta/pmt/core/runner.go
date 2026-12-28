@@ -16,6 +16,7 @@ import (
 type Runner struct {
 	NumWorkers int           // how many jobs run at the same time, 0 means the number of CPUs
 	Timeout    time.Duration // the time limit of one test
+	Strict     bool          // expect every test to pass
 	Reporters  []Reporter
 
 	slots chan struct{}
@@ -34,14 +35,20 @@ func (r *Runner) acquireSlot(ctx context.Context) bool {
 
 func (r *Runner) releaseSlot() { <-r.slots }
 
-// runJob runs a job and turns a panic into an error.
-func runJob(ctx context.Context, job Job) (records []model.Record, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("panic: %v\n%s", recovered, debug.Stack())
-		}
-	}()
+// panicToError turns a panic into an error. It must be deferred.
+func panicToError(err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = fmt.Errorf("panic: %v\n%s", recovered, debug.Stack())
+	}
+}
 
+func listJobs(ctx context.Context, suite Suite, options Options) (jobs []Job, err error) {
+	defer panicToError(&err)
+	return suite.Jobs(ctx, options)
+}
+
+func runJob(ctx context.Context, job Job) (records []model.Record, err error) {
+	defer panicToError(&err)
 	return job.Run(ctx)
 }
 
@@ -52,6 +59,9 @@ func (r *Runner) add(summary *SuiteSummary, job string, records []model.Record, 
 
 	for _, record := range records {
 		record.Suite = summary.Name
+		if r.Strict {
+			record.Expected = model.Pass
+		}
 
 		summary.Counts[record.Actual]++
 
@@ -104,12 +114,10 @@ func (r *Runner) runSuite(ctx context.Context, suite Suite) SuiteSummary {
 		Counts: map[model.Status]int{},
 	}
 
-	options := Options{Timeout: r.Timeout}
-	jobs, err := suite.Jobs(ctx, options)
+	options := Options{NumWorkers: cap(r.slots), Timeout: r.Timeout}
+	jobs, err := listJobs(ctx, suite, options)
 	if err != nil {
 		summary.Errs = append(summary.Errs, err)
-	} else if len(jobs) == 0 {
-		summary.Errs = append(summary.Errs, errors.New("no tests to run"))
 	}
 
 	var wg sync.WaitGroup
@@ -135,6 +143,9 @@ func (r *Runner) runSuite(ctx context.Context, suite Suite) SuiteSummary {
 	}
 	wg.Wait()
 	summary.Duration = time.Since(start)
+	if len(summary.Errs) == 0 && len(summary.Counts) == 0 {
+		summary.Errs = append(summary.Errs, errors.New("no tests to run"))
+	}
 
 	if ctx.Err() == nil {
 		r.suiteDone(summary)

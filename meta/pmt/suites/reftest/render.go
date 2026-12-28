@@ -32,7 +32,7 @@ func render(ctx context.Context, block testBlock, testCase testCase, dir string,
 	output := filepath.Join(dir, fmt.Sprintf("%d-alone.bmp", testCase.number))
 
 	outcome, err := core.Exec(ctx, core.Cmd{
-		Name:    *binary,
+		Name:    *core.PaperMuncher,
 		Args:    append(blockArguments(block), caseArguments(testCase, input, output)...),
 		Timeout: timeout,
 	})
@@ -73,7 +73,7 @@ func renderTogether(ctx context.Context, block testBlock, cases []testCase, dir 
 
 	args := append(blockArguments(block), "--batch", "separate", "-f", "public.bmp", "-o", dir+string(filepath.Separator))
 	outcome, err := core.Exec(ctx, core.Cmd{
-		Name:    *binary,
+		Name:    *core.PaperMuncher,
 		Args:    append(args, pages...),
 		Timeout: timeout * time.Duration(len(cases)),
 	})

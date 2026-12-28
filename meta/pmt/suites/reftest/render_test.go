@@ -4,10 +4,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"pmt/core/coretest"
 )
 
 func TestCaseArguments(t *testing.T) {
-	*testsDir = "tests"
+	coretest.SetFlag(t, testsDir, "tests")
 	for _, test := range []struct {
 		name  string
 		props map[string]string

@@ -11,6 +11,9 @@ import (
 // Flags are the flags of "pmt run". Each suite adds its own, named <suite>-<flag>.
 var Flags = flag.NewFlagSet("run", flag.ContinueOnError)
 
+// PaperMuncher is the program the suites test, for those that render pages.
+var PaperMuncher = Flags.String("paper-muncher", "paper-muncher", "the paper-muncher program to test")
+
 // Suite is a named set of tests. It only describes its work, the runner
 // runs it.
 //

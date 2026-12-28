@@ -133,6 +133,25 @@ func TestAllPass(t *testing.T) {
 	}
 }
 
+func TestStrict(t *testing.T) {
+	known := model.Record{ID: "known", Actual: model.Fail, Expected: model.Fail}
+	counted := model.Record{ID: "counted", Actual: model.Fail}
+	skipped := model.Record{ID: "skipped", Actual: model.Skip}
+	runner := &Runner{Strict: true}
+	summaries, err := runner.Run(context.Background(), model.RunInfo{}, []Suite{suite("reftest", job("a", pass("a"), known, counted, skipped))})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, record := range summaries[0].Mismatches {
+		got = append(got, record.ID)
+	}
+	if want := []string{"known", "counted"}; !slices.Equal(got, want) {
+		t.Errorf("mismatches = %v, want %v", got, want)
+	}
+}
+
 func TestJobsErrorGoesToSuite(t *testing.T) {
 	errNoCheckout := errors.New("no checkout")
 	broken := Suite{
@@ -188,6 +207,26 @@ func TestJobPanicIsError(t *testing.T) {
 	}
 	if got := summary.Counts[model.Pass]; got != 1 {
 		t.Errorf("pass = %d, want 1: the other job still runs", got)
+	}
+}
+
+func TestJobsPanicIsError(t *testing.T) {
+	broken := Suite{
+		Name: "wpt",
+		Jobs: func(context.Context, Options) ([]Job, error) { panic("boom") },
+	}
+	summaries, _ := runSuites(t, broken)
+	if errs := summaries[0].Errs; len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), "panic: boom") {
+		t.Errorf("errs = %v, want one error starting with %q", errs, "panic: boom")
+	}
+}
+
+func TestNoTestsIsError(t *testing.T) {
+	summaries, _ := runSuites(t, suite("no jobs"), suite("no records", job("a")))
+	for _, summary := range summaries {
+		if len(summary.Errs) != 1 {
+			t.Errorf("%s: errs = %v, want 1 error", summary.Name, summary.Errs)
+		}
 	}
 }
 
