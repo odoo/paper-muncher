@@ -359,4 +359,49 @@
     </rendering>
 </test>
 
+<test name="selectors: nested with pseudo-class">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+
+        <head>
+            <style>
+                body {
+                    margin: 0;
+                    padding: 0;
+                }
+
+                .b {
+                    background-color: blue;
+                    width: 100px;
+                    height: 100px;
+                }
+
+                .a {
+                    &amp;:first-child .b {
+                        background-color: red;
+                    }
+                }
+            </style>
+        </head>
+
+        <body>
+        <section>
+            <slot />
+        </section>
+        </body>
+
+        </html>
+    </container>
+
+    <rendering>
+        <div style="width: 100px; height: 100px; background-color: red"></div>
+        <div style="width: 100px; height: 100px; background-color: blue"></div>
+    </rendering>
+
+    <rendering>
+        <div class="a"><div class="b"></div></div>
+        <div class="a"><div class="b"></div></div>
+    </rendering>
+</test>
+
 </tests>
