@@ -622,7 +622,7 @@ static void _bindNestingSelector(auto& node, Rc<SelectorList> const& parent) {
         node.visit([&](auto& selector) {
             _bindNestingSelector(selector, parent);
         });
-    } else if constexpr (Meta::Derive<ComplexSelectorUnit, T>) {
+    } else if constexpr (Meta::Derive<T, ComplexSelectorUnit>) {
         if (auto& [compound] = node.selector)
             _bindNestingSelector(compound.subclasses, parent);
     } else if constexpr (Meta::Same<T, ComplexSelector>) {
