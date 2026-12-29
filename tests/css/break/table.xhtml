@@ -125,4 +125,149 @@
     </table>
 </rendering>
 </test>
+
+<test name="table-row-moved-to-next-page" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font: 10px/20px sans-serif; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; width: 50%; text-align: start; vertical-align: top; font-weight: normal; }
+                .avoid { break-inside: avoid; }
+                .box { height: 80px; }
+                .line { height: 20px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: gold; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div class="box a"/><div style="break-before: page"><div class="line">Line 1</div><div class="line">Line 2</div></div>
+    </rendering>
+
+    <rendering help="a row whose text does not fit in what is left of the page must be moved to the next one">
+        <table><tr><td class="a"><div class="box"/></td></tr><tr><td>Line 1<br/>Line 2</td></tr></table>
+    </rendering>
+
+    <rendering help="same with break-inside: avoid">
+        <table><tr><td class="a"><div class="box"/></td></tr><tr class="avoid"><td>Line 1<br/>Line 2</td></tr></table>
+    </rendering>
+
+    <error help="the text must not be lost">
+        <div class="box a"/><div style="break-before: page"><div class="line">Line 1</div></div>
+    </error>
+</test>
+
+<test name="table-row-taller-than-page" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font: 10px/20px sans-serif; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; width: 50%; text-align: start; vertical-align: top; font-weight: normal; }
+                .avoid { break-inside: avoid; }
+                .box { height: 80px; }
+                .line { height: 20px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: gold; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference: a tall column next to shorter ones">
+        <table><tr><td>Line 1</td><td>Line 21</td></tr><tr><td>Line 2</td><td>Line 22</td></tr><tr><td>Line 3</td><td/></tr><tr><td>Line 4</td><td/></tr><tr><td>Line 5</td><td/></tr><tr><td>Line 6</td><td/></tr><tr><td>Line 7</td><td/></tr><tr><td>Line 8</td><td/></tr><tr><td>Line 9</td><td/></tr><tr><td>Line 10</td><td/></tr><tr><td>Line 11</td><td/></tr><tr><td>Line 12</td><td/></tr></table>
+    </rendering>
+
+    <rendering help="the text must continue on the next pages, and the cell which ended must not be repeated">
+        <table><tr><td>Line 1<br/>Line 2<br/>Line 3<br/>Line 4<br/>Line 5<br/>Line 6<br/>Line 7<br/>Line 8<br/>Line 9<br/>Line 10<br/>Line 11<br/>Line 12</td><td>Line 21<br/>Line 22</td></tr></table>
+    </rendering>
+
+    <rendering help="a break which is avoided is still better than losing content">
+        <table><tr class="avoid"><td>Line 1<br/>Line 2<br/>Line 3<br/>Line 4<br/>Line 5<br/>Line 6<br/>Line 7<br/>Line 8<br/>Line 9<br/>Line 10<br/>Line 11<br/>Line 12</td><td>Line 21<br/>Line 22</td></tr></table>
+    </rendering>
+
+    <rendering help="same with cells containing blocks">
+        <table><tr><td><div class="line">Line 1</div><div class="line">Line 2</div><div class="line">Line 3</div><div class="line">Line 4</div><div class="line">Line 5</div><div class="line">Line 6</div><div class="line">Line 7</div><div class="line">Line 8</div><div class="line">Line 9</div><div class="line">Line 10</div><div class="line">Line 11</div><div class="line">Line 12</div></td><td><div class="line">Line 21</div><div class="line">Line 22</div></td></tr></table>
+    </rendering>
+
+    <rendering help="same with cells spanning several rows">
+        <table><tr><td rowspan="2">Line 1<br/>Line 2<br/>Line 3<br/>Line 4<br/>Line 5<br/>Line 6<br/>Line 7<br/>Line 8<br/>Line 9<br/>Line 10<br/>Line 11<br/>Line 12</td><td>Line 21<br/>Line 22</td></tr><tr><td/></tr></table>
+    </rendering>
+</test>
+
+<test name="table-row-columns-of-different-heights" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font: 10px/20px sans-serif; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; width: 50%; text-align: start; vertical-align: top; font-weight: normal; }
+                .avoid { break-inside: avoid; }
+                .box { height: 80px; }
+                .line { height: 20px; }
+                .narrow { width: 1px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: gold; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <table><tr><td>Line 1</td><td>Line 21</td></tr><tr><td>Line 2</td><td>Line 22</td></tr><tr><td>Line 3</td><td>Line 23</td></tr><tr><td>Line 4</td><td>Line 24</td></tr><tr><td>Line 5</td><td>Line 25</td></tr><tr><td>Line 6</td><td>Line 26</td></tr><tr><td>Line 7</td><td>Line 27</td></tr><tr><td/><td>Line 28</td></tr><tr><td/><td>Line 29</td></tr><tr><td/><td>Line 30</td></tr><tr><td/><td>Line 31</td></tr></table>
+    </rendering>
+
+    <rendering help="every column continues from where it stopped, until the tallest one ends">
+        <table><tr><td>Line 1<br/>Line 2<br/>Line 3<br/>Line 4<br/>Line 5<br/>Line 6<br/>Line 7</td><td>Line 21<br/>Line 22<br/>Line 23<br/>Line 24<br/>Line 25<br/>Line 26<br/>Line 27<br/>Line 28<br/>Line 29<br/>Line 30<br/>Line 31</td></tr></table>
+    </rendering>
+
+    <rendering help="same with text wrapping in the cells, here with one word per line">
+        <table><tr><td><div class="narrow">Line&#160;1 Line&#160;2 Line&#160;3 Line&#160;4 Line&#160;5 Line&#160;6 Line&#160;7</div></td><td><div class="narrow">Line&#160;21 Line&#160;22 Line&#160;23 Line&#160;24 Line&#160;25 Line&#160;26 Line&#160;27 Line&#160;28 Line&#160;29 Line&#160;30 Line&#160;31</div></td></tr></table>
+    </rendering>
+</test>
+
+<test name="table-tall-row-with-repeated-header-and-footer" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font: 10px/20px sans-serif; }
+                table { width: 100%; border-spacing: 0; }
+                td, th { padding: 0; width: 50%; text-align: start; vertical-align: top; font-weight: normal; }
+                .avoid { break-inside: avoid; }
+                .box { height: 80px; }
+                .line { height: 20px; }
+                .a { background: salmon; } .b { background: lightseagreen; } .c { background: gold; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div style="height: 100px"><div class="line a">Header</div><div class="c"><div class="line">Line 1</div><div class="line">Line 2</div><div class="line">Line 3</div></div><div class="line b">Footer</div></div><div style="height: 100px"><div class="line a">Header</div><div class="c"><div class="line">Line 4</div><div class="line">Line 5</div><div class="line">Line 6</div></div><div class="line b">Footer</div></div><div style="height: 100px"><div class="line a">Header</div><div class="c"><div class="line">Line 7</div></div><div class="line b">Footer</div></div>
+    </rendering>
+
+    <rendering help="the rows must not overlap the header nor the footer repeated on each page">
+        <table><thead><tr><th class="a">Header</th></tr></thead><tfoot><tr><td class="b">Footer</td></tr></tfoot><tbody><tr><td class="c">Line 1<br/>Line 2<br/>Line 3<br/>Line 4<br/>Line 5<br/>Line 6<br/>Line 7</td></tr></tbody></table>
+    </rendering>
+
+    <rendering help="same with several rows">
+        <table><thead><tr><th class="a">Header</th></tr></thead><tfoot><tr><td class="b">Footer</td></tr></tfoot><tbody><tr><td class="c">Line 1<br/>Line 2<br/>Line 3</td></tr><tr><td class="c">Line 4<br/>Line 5<br/>Line 6<br/>Line 7</td></tr></tbody></table>
+    </rendering>
+</test>
 </tests>

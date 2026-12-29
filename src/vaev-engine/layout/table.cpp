@@ -1521,7 +1521,7 @@ export struct TableFormatingContext : FormatingContext {
         };
     }
 
-    Tuple<Output, Au> layoutCell(Input& input, TableCell& cell, usize startFrag, usize i, usize j, Au currPositionX, usize breakpointIndexOffset) {
+    Tuple<Output, Au> layoutCell(Input& input, TableCell& cell, usize startFrag, usize i, usize j, Au currPositionX, usize breakpointIndexOffset, bool endsInNextFragmentainer) {
         // breakpoint traversing for a cell that started in the previous fragmentainer is not trivial
         // since it started in the previous fragmentainer, its breakpoint must be of type ADVANCE_WITH_CHILDREN and thus
         // children info will be available at startFrag
@@ -1547,8 +1547,9 @@ export struct TableFormatingContext : FormatingContext {
         bool boxStartedInPrevFragment = input.fragmentainer->allowBreak() and breakpointsForCell.prevIteration;
         Au startPositionY = startPositionOfRow[boxStartedInPrevFragment ? startFrag : cell.anchorIdx.y];
 
+        // The same goes for a box which continues in the next fragmentainer.
         Opt<Au> verticalSize;
-        if (not boxStartedInPrevFragment) {
+        if (not boxStartedInPrevFragment and not endsInNextFragmentainer) {
             verticalSize =
                 Some(rowHeightPref.query(cell.anchorIdx.y, cell.anchorIdx.y + rowSpan - 1) + spacing.y * (rowSpan - 1));
         }
@@ -1596,8 +1597,14 @@ export struct TableFormatingContext : FormatingContext {
         }
 
         if (input.fragmentainer->isDiscoveryMode()) {
-            if (oneOf(cell.box->style->break_->inside, Keywords::AVOID, Keywords::AVOID_PAGE)) {
-                outputCell.breakpoint.expect().withAppeal(Breakpoint::Appeal::AVOID);
+            if (outputCell.completelyLaidOut) {
+                // NOTE: The cells are parallel flows, nothing is left of this one for the next fragmentainer.
+                //       https://www.w3.org/TR/css-break-3/#parallel-flows
+                outputCell.breakpoint = Some(Breakpoint::bottomOfMonolithicBox(*cell.box));
+            } else if (oneOf(cell.box->style->break_->inside, Keywords::AVOID, Keywords::AVOID_PAGE)) {
+                // NOTE: Avoiding a break must not make an overflow more appealing.
+                auto& breakpoint = outputCell.breakpoint.expect();
+                breakpoint.withAppeal(min(breakpoint.appeal, Breakpoint::Appeal::AVOID));
             }
         }
 
@@ -1619,6 +1626,16 @@ export struct TableFormatingContext : FormatingContext {
 
     RowOutput layoutRow(Input input, FragmentBuilder& fragBuilder, usize startFrag, usize i, Vec2Au currPosition, bool isBreakpointedRow, usize breakpointIndexOffset) {
         startPositionOfRow[i] = currPosition.y;
+
+        // NOTE: The cells of a row broken in the middle of it all end in the next fragmentainer, even if some of them
+        //       have nothing left to lay out there.
+        auto currIteration = input.breakpointTraverser.currIteration;
+        bool isBrokenRow =
+            isBreakpointedRow and not input.fragmentainer->isDiscoveryMode() and currIteration and
+            currIteration->advance == Breakpoint::Advance::DONT and
+            currIteration->endIdx + breakpointIndexOffset == i + 1;
+
+        Vec<Rc<Fragment>> cellFragments;
 
         RowOutput outputRow;
         if (input.fragmentainer->isDiscoveryMode()) {
@@ -1642,7 +1659,10 @@ export struct TableFormatingContext : FormatingContext {
                 continue;
             }
 
-            auto [outputCell, cellHeight] = layoutCell(input, cell, startFrag, i, j, currPosition.x, breakpointIndexOffset);
+            auto [outputCell, cellHeight] = layoutCell(
+                input, cell, startFrag, i, j, currPosition.x, breakpointIndexOffset,
+                isBrokenRow or (isBreakpointedRow and not input.fragmentainer->isDiscoveryMode() and not isBottomCell)
+            );
 
             if (input.fragmentainer->isDiscoveryMode()) {
                 if (isBottomCell)
@@ -1655,10 +1675,29 @@ export struct TableFormatingContext : FormatingContext {
                 outputRow.sizeY = max(outputRow.sizeY, cellHeight);
             }
 
+            if (outputCell.fragment)
+                cellFragments.pushBack(outputCell.fragment.expect());
             fragBuilder.addChildIfAny(outputCell.fragment);
 
             outputRow.someBottomsUncompleteLaidOut |= isBottomCell and not outputCell.completelyLaidOut;
         };
+
+        // A row broken in the middle of it takes what is left of the fragmentainer, and what is left of a row after its
+        // content, like the margins of its last box, is truncated at the end of the fragmentainer.
+        // https://www.w3.org/TR/css-break-3/#box-splitting
+        // https://www.w3.org/TR/css-break-3/#break-margins
+        if (cellFragments and input.fragmentainer->allowBreak()) {
+            Au verticalSpaceLeft = input.fragmentainer->leftVerticalSpace(currPosition.y, input.pendingVerticalSizes);
+            if (isBrokenRow or outputRow.sizeY > verticalSpaceLeft)
+                outputRow.sizeY = max(0_au, verticalSpaceLeft);
+
+            // The fragments of the cells all end at the bottom of the row, whatever is left of their content.
+            for (auto& fragment : cellFragments) {
+                auto boxFragment = fragment.is<BoxFragment>();
+                if (boxFragment and boxFragment->style().position != Keywords::RELATIVE)
+                    boxFragment->metrics.borderSize.y = currPosition.y + outputRow.sizeY - boxFragment->metrics.position.y;
+            }
+        }
 
         return outputRow;
     }
@@ -1779,11 +1818,11 @@ export struct TableFormatingContext : FormatingContext {
 
         if (input.fragmentainer->isDiscoveryMode()) {
             completelyLaidOut = true;
-            rowBreakpoint = Some(Breakpoint());
-
-            if (shouldRepeatHeaderAndFooter)
-                input = input.addPendingVerticalSize(footerSize.y);
+            rowBreakpoint = Some(Breakpoint{.endIdx = startAt});
         }
+
+        if (shouldRepeatHeaderAndFooter)
+            input = input.addPendingVerticalSize(footerSize.y);
 
         for (usize i = startAt; i < stopAt; i++) {
             auto rowOutput = layoutRow(
@@ -1796,6 +1835,14 @@ export struct TableFormatingContext : FormatingContext {
             );
 
             if (input.fragmentainer->isDiscoveryMode()) {
+                // NOTE: The content of the cells may fit even if the row doesn't.
+                bool fitsInEmptyFragmentainer = rowOutput.sizeY + input.pendingVerticalSizes <= input.fragmentainer->size().y;
+                if (not rowOutput.someBottomsUncompleteLaidOut and fitsInEmptyFragmentainer and
+                    not input.fragmentainer->acceptsFit(currPositionY, rowOutput.sizeY, input.pendingVerticalSizes, input.atFragmentainerStart)) {
+                    completelyLaidOut = false;
+                    break;
+                }
+
                 if (
                     not handleUnforcedBreakpointsInsideAndAfterRow(box, rowBreakpoint.expect(), rowOutput, i, input.fragmentainer->size()) or
                     not handlePossibleForcedBreakpointAfterRow(rowBreakpoint.expect(), rowOutput.allBottomsAndCompletelyLaidOut, (i + 1 == stopAt), i)
@@ -1823,7 +1870,7 @@ export struct TableFormatingContext : FormatingContext {
                 startFrag, start + i,
                 Vec2Au{currPositionX, currPositionY}, false, 0
             );
-            currPositionY += rowHeight[i] + spacing.y;
+            currPositionY += rowHeight[start + i] + spacing.y;
         }
     }
 
