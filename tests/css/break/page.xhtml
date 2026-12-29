@@ -357,4 +357,38 @@
 </rendering>
 </test>
 
+<test name="lines-taller-than-page" width="200px" height="100px" flow="paginate" margins="none">
+    <container>
+        <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                html, body { margin: 0; background: white; font: 10px/20px sans-serif; }
+                .line { height: 20px; }
+                .narrow { width: 1px; }
+                .block { display: inline-block; width: 200px; height: 20px; vertical-align: top; }
+            </style>
+        </head>
+        <body>
+            <slot/>
+        </body>
+        </html>
+    </container>
+
+    <rendering help="reference">
+        <div class="line">Line1</div><div class="line">Line2</div><div class="line">Line3</div><div class="line">Line4</div><div class="line">Line5</div><div class="line">Line6</div><div class="line">Line7</div><div class="line">Line8</div><div class="line">Line9</div><div class="line">Line10</div><div class="line">Line11</div><div class="line">Line12</div>
+    </rendering>
+
+    <rendering help="a paragraph taller than the page must be broken between its lines, here one per word">
+        <div class="narrow">Line1 Line2 Line3 Line4 Line5 Line6 Line7 Line8 Line9 Line10 Line11 Line12</div>
+    </rendering>
+
+    <rendering help="same in a box which avoids breaks">
+        <div class="narrow" style="break-inside: avoid">Line1 Line2 Line3 Line4 Line5 Line6 Line7 Line8 Line9 Line10 Line11 Line12</div>
+    </rendering>
+
+    <rendering help="same with inline blocks">
+        <div><span class="block">Line1</span> <span class="block">Line2</span> <span class="block">Line3</span> <span class="block">Line4</span> <span class="block">Line5</span> <span class="block">Line6</span> <span class="block">Line7</span> <span class="block">Line8</span> <span class="block">Line9</span> <span class="block">Line10</span> <span class="block">Line11</span> <span class="block">Line12</span></div>
+    </rendering>
+</test>
+
 </tests>

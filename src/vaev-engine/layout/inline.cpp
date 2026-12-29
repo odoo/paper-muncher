@@ -87,7 +87,66 @@ struct InlineFormatingContext : FormatingContext {
         return computeFitContentInlineSize(box, availableWidth) + borderBoxSpacings;
     }
 
-    Output run(Box& box, Input input, [[maybe_unused]] usize startAt, [[maybe_unused]] Opt<usize> stopAt) override {
+    // MARK: Fragmentation -----------------------------------------------------
+
+    static Au _lineTop(Gfx::Prose const& prose, usize i) {
+        if (i >= prose._lines.len())
+            return prose.size().y;
+        return prose._lines[i].baseline - prose._lines[i].ascent;
+    }
+
+    static usize _lineOf(Gfx::Prose const& prose, usize runeIndex) {
+        for (usize i = 0; i < prose._lines.len(); ++i)
+            if (runeIndex < prose._lines[i].runeRange.end())
+                return i;
+        return prose._lines.len() - 1;
+    }
+
+    static Rc<Gfx::Prose> _sliceLines(Gfx::Prose const& prose, Range<usize> lines) {
+        auto slice = makeRc<Gfx::Prose>(prose._style, prose._rootSpan->style);
+        slice->_runes = prose._runes;
+        slice->_cells = prose._cells;
+        slice->_blocks = prose._blocks;
+        slice->_struts = prose._struts;
+        slice->_strutCellsIndexes = prose._strutCellsIndexes;
+        slice->_lines = sub(prose._lines, lines);
+        for (auto& line : slice->_lines)
+            line.baseline -= _lineTop(prose, lines.start);
+        return slice;
+    }
+
+    // https://www.w3.org/TR/css-break-3/#possible-breaks
+    // Class B: Between line boxes inside a block container box.
+    // NOSPEC: The lines are only separated when they can't all be in the same fragmentainer.
+    // Returns the index of the line to break before, if the lines have to be separated here.
+    static Opt<usize> _findBreakBetweenLines(Gfx::Prose const& prose, Input const& input, usize startLine) {
+        auto& fc = *input.fragmentainer;
+        Au top = _lineTop(prose, startLine);
+
+        auto fits = [&](usize endLine, Au position) {
+            return position + _lineTop(prose, endLine) - top + input.pendingVerticalSizes <= fc.size().y;
+        };
+
+        Au position = input.position.y - fc._blockStart;
+        bool fitsInEmptyFragmentainer = fits(prose._lines.len(), 0_au);
+        if (fits(prose._lines.len(), position) or (fitsInEmptyFragmentainer and not input.atFragmentainerStart))
+            return NONE;
+
+        usize endLine = startLine;
+        while (endLine < prose._lines.len() and fits(endLine + 1, position))
+            endLine++;
+
+        // NOTE: At least one line must be placed at the start of a fragmentainer to guarantee progress.
+        if (endLine == startLine and input.atFragmentainerStart)
+            endLine++;
+
+        if (endLine == startLine or endLine >= prose._lines.len())
+            return NONE;
+
+        return Some(endLine);
+    }
+
+    Output run(Box& box, Input input, usize startAt, Opt<usize> stopAt) override {
         auto fragBuilder = FragmentBuilder{box};
 
         // NOTE: Must be checked before entering the monolithic box, breaks are never allowed inside of it.
@@ -182,6 +241,22 @@ struct InlineFormatingContext : FormatingContext {
         // NOTE: Floats can only be placed once the inline size is known.
         bool placesFloats = input.knownSize.width.has() and not isMinMaxIntrinsicSize(input.intrinsic);
         Floats placedFloats;
+
+        usize linesLen = prose->_lines.len();
+        usize startLine = min(startAt, linesLen);
+        usize endLine = clamp(stopAt.unwrapOr(linesLen), startLine, linesLen);
+
+        // FIXME: Lines next to floats are not separated.
+        bool hasFloats = iter(box.children()) | Any([](Box const& child) {
+                             return child.isFloating();
+                         });
+
+        if (isDiscoveryMode and not hasFloats)
+            endLine = _findBreakBetweenLines(*prose, input, startLine).unwrapOr(linesLen);
+
+        bool isFragmented = startLine != 0 or endLine != linesLen;
+        Au startOfLines = _lineTop(*prose, startLine);
+        size.y = _lineTop(*prose, endLine) - startOfLines;
         Au contentHeight = size.y;
 
         // FIXME: Floats in inline content are not fragmented, the part of a float below the fragmentainer's end is lost.
@@ -191,6 +266,9 @@ struct InlineFormatingContext : FormatingContext {
                 auto& atomicBox = box.children()[boxStrutCell->id];
 
                 if (not atomicBox.isFloating())
+                    continue;
+
+                if (auto line = _lineOf(*prose, strutCell->runeRange.start); line < startLine or line >= endLine)
                     continue;
 
                 auto childContainingBlock = Vec2Au{inlineSize, input.knownSize.height.unwrapOr(0_au)};
@@ -239,6 +317,13 @@ struct InlineFormatingContext : FormatingContext {
 
                 if (placesFloats and atomicBox.isFloating())
                     continue;
+
+                if (isFragmented) {
+                    auto line = _lineOf(*prose, runeIdx);
+                    if (line < startLine or line >= endLine)
+                        continue;
+                    positionInProse.y -= startOfLines;
+                }
 
                 if (oneOf(atomicBox.style->position, Keywords::ABSOLUTE, Keywords::FIXED)) {
                     if (input.generateFragment) {
@@ -311,7 +396,8 @@ struct InlineFormatingContext : FormatingContext {
             }
         }
 
-        if (isDiscoveryMode and
+        // NOTE: The lines after a break don't have to fit, some of them already are in this fragmentainer.
+        if (isDiscoveryMode and endLine == linesLen and
             not input.fragmentainer->acceptsFit(
                 input.position.y,
                 size.y,
@@ -332,14 +418,18 @@ struct InlineFormatingContext : FormatingContext {
         // NOSPEC: Like in block layout, every box grows to include the floats it places.
         auto outputSize = Vec2Au{
             input.knownSize.width.unwrapOr(size.x),
-            input.knownSize.height.unwrapOr(contentHeight),
+            isFragmented ? contentHeight : input.knownSize.height.unwrapOr(contentHeight),
         };
 
+        auto fragment = fragBuilder.buildBoxFromInput(input, outputSize);
+        if (fragment and isFragmented)
+            fragment->is<BoxFragment>()->fragmentedProse = Some(_sliceLines(*prose, {startLine, endLine - startLine}));
+
         return {
-            .fragment = fragBuilder.buildBoxFromInput(input, outputSize),
+            .fragment = fragment,
             .size = outputSize,
-            .completelyLaidOut = true,
-            .breakpoint = Some(Breakpoint::bottomOfMonolithicBox(box)),
+            .completelyLaidOut = endLine == linesLen,
+            .breakpoint = Some(endLine == linesLen ? Breakpoint::bottomOfMonolithicBox(box) : Breakpoint::classB(endLine, false)),
             .firstBaselineSet = firstBaselineSet,
             .lastBaselineSet = lastBaselineSet,
             .outOfFlowStash = std::move(outOfFlowChildren),

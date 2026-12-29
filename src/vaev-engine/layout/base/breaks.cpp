@@ -1,6 +1,7 @@
 export module Vaev.Engine:layout.breaks;
 
 import Karm.Core;
+import Karm.Gfx;
 import Karm.Math;
 
 import :layout.box;
@@ -96,8 +97,10 @@ export struct Breakpoint {
     bool completelyLaidOut = false;
 
     static Breakpoint bottomOfMonolithicBox(Box& box) {
+        // NOTE: The breakpoints of inline content are between its lines.
+        auto prose = box.content.is<Rc<Gfx::Prose>>();
         return {
-            .endIdx = box.children().len(),
+            .endIdx = prose ? (*prose)->_lines.len() : box.children().len(),
             .appeal = Breakpoint::Appeal::CLASS_B,
             .advance = Breakpoint::Advance::WITHOUT_CHILDREN,
             .completelyLaidOut = true,
@@ -265,6 +268,9 @@ export struct BreakpointTraverser {
     Opt<usize> getStart() {
         if (prevIteration == nullptr)
             return NONE;
+        // NOTE: Nothing was laid out before an overflow.
+        if (prevIteration->endIdx == 0)
+            return Some(0uz);
         return Some(prevIteration->endIdx - (prevIteration->advance == Breakpoint::Advance::DONT));
     }
 
