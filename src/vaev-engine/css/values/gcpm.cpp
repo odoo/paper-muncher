@@ -1,3 +1,7 @@
+module;
+
+#include <karm/macros>
+
 export module Vaev.Engine:css.values.gcpm;
 
 import Karm.Core;
@@ -33,10 +37,25 @@ export struct ElementFunc {
     }
 };
 
+
 // https://www.w3.org/TR/css-gcpm-3/#funcdef-element
 export template <>
 struct ValueParser<ElementFunc> {
     static Res<ElementFunc> parse(Cursor<Sst>& c) {
+        if (c.ended())
+            return Error::invalidData("unexpected end of input");
+
+        if (c->prefix == Token::function("element(")) {
+            Cursor<Sst> cur = c->content;
+            auto element = try$(_parseInner(cur));
+            c.next();
+            return Ok(element);
+        } else {
+            return Error::interrupted("expected element(");
+        }
+    }
+
+    static Res<ElementFunc> _parseInner(Cursor<Sst>& c) {
         if (c.ended())
             return Error::invalidData("unexpected end of input");
 

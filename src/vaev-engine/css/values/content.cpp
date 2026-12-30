@@ -17,41 +17,21 @@ using namespace Karm;
 
 namespace Vaev::Css {
 
+// https://drafts.csswg.org/css-content/#typedef-content-list
+// TODO: <quote>, <attr()>, contents, <image>, <leader()>, <target>, <symbolic-glyph>, <string()>
+
+export using ContentItem = Union<
+    String,
+    CounterFunc,
+    CountersFunc>;
+
+export using ContentList = Vec<ContentItem>;
+
 // https://drafts.csswg.org/css-content-3/#content-property
 export using ContentValue = Union<
     Keywords::Normal,
     Keywords::None,
-    String,
-    ElementFunc,
-    CounterFunc,
-    CountersFunc>;
-
-export template <>
-struct ValueParser<ContentValue> {
-    static Res<ContentValue> parse(Cursor<Sst>& c) {
-        if (c.ended())
-            return Error::invalidData("unexpected end of input");
-
-        if (c.skip(Token::ident("normal")))
-            return Ok(Keywords::NORMAL);
-        else if (c.skip(Token::ident("open-quote")))
-            return Ok(String{"“"});
-        else if (c.skip(Token::ident("close-quote")))
-            return Ok(String{"”"});
-        else if (c->prefix == Token::function("element(")) {
-            Cursor<Sst> cur = c->content;
-            auto element = try$(parseValue<ElementFunc>(cur));
-            c.next();
-            return Ok(element);
-        } else if (c->prefix == Token::function("counter(")) {
-            return parseValue<CounterFunc>(c);
-        } else if (c->prefix == Token::function("counters(")) {
-            return parseValue<CountersFunc>(c);
-        } else if (c->type == Sst::TOKEN and c->token.type == Token::STRING) {
-            return Ok(try$(parseValue<String>(c)));
-        } else
-            return Error::invalidData("expected content");
-    }
-};
+    ContentList,
+    ElementFunc>;
 
 } // namespace Vaev::Css
