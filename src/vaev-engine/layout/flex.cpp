@@ -450,13 +450,7 @@ struct FlexItem {
 
     // NOTE: not present in spec
     Au getCrossSizeMinMaxContentContribution(bool isMin, Vec2Au containerSize) {
-        Au contentContribution =
-            getMargin(BOTH_MAIN) +
-            fa.crossAxis(
-                isMin
-                    ? minContentSize
-                    : maxContentSize
-            );
+        Au contentContribution = fa.crossAxis(isMin ? minContentSize : maxContentSize);
 
         auto crossAxis = fa.crossAxis(*box->style);
         if (auto crossAxisCalc = crossAxis.is<Style::PxPercent>()) {
@@ -465,16 +459,13 @@ struct FlexItem {
                 Layout::resolve(
                     *crossAxisCalc,
                     fa.crossAxis(containerSize)
-                ) + getMargin(BOTH_CROSS)
+                )
             );
         }
 
         auto [minSize, maxSize] = getMinMaxPrefferedSize(not fa.isRowOriented, containerSize);
-        return clamp(
-            contentContribution,
-            minSize,
-            maxSize
-        );
+        // Apply the size limits before adding the outer margins.
+        return clamp(contentContribution, minSize, maxSize) + getMargin(BOTH_CROSS);
     }
 
     // https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-flex-start

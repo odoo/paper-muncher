@@ -2413,6 +2413,69 @@
     </rendering>
 </test>
 
+<test name="flex: intrinsic cross size includes the cross-axis margins (#405)" width="100px" height="100px">
+    <container>
+        <html xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+            <style>
+                body { margin: 0; }
+                .row { display: flex; }
+                .column { display: flex; flex-direction: column; }
+                .content { width: 14px; height: 14px; }
+                .marker { width: 10px; height: 10px; background: green; }
+            </style>
+        </head>
+        <body>
+            <slot />
+        </body>
+        </html>
+    </container>
+
+    <rendering>
+        <div style="height: 50px"></div>
+        <div class="marker"></div>
+        <div class="marker" style="margin-left: 50px"></div>
+    </rendering>
+
+    <rendering>
+        <div class="column">
+            <div class="row">
+                <div style="margin: 13px 5px 23px 4px">
+                    <div class="content"></div>
+                </div>
+            </div>
+            <div class="marker"></div>
+        </div>
+        <div class="row">
+            <div class="column">
+                <div style="margin: 5px 23px 4px 13px">
+                    <div class="content"></div>
+                </div>
+            </div>
+            <div class="marker"></div>
+        </div>
+    </rendering>
+
+    <rendering>
+        <div class="column">
+            <div class="row">
+                <div style="min-height: 24px; margin: 13px 0">
+                    <div class="content"></div>
+                </div>
+            </div>
+            <div class="marker"></div>
+        </div>
+        <div class="row">
+            <div class="column">
+                <div style="max-width: 10px; margin: 0 20px">
+                    <div class="content"></div>
+                </div>
+            </div>
+            <div class="marker"></div>
+        </div>
+    </rendering>
+</test>
+
 <test name="flex: intrinsic sizes column flow" width="320px" height="320px">
     <container>
         <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
