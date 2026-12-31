@@ -30,10 +30,12 @@ def _(args: PmtArgs) -> None:
         if not (wpt.WPT_ROOT / "MANIFEST.json").exists():
             shell.exec("./wpt", "manifest", cwd=str(wpt.WPT_ROOT))
     paperMuncher.useEnv()
+    karmCore = model.Registry.use(args).lookup("karm-core", model.Component)
 
     shell.exec(
         "go", "run", ".", "run",
         "--report-dir", str(REPORT_DIR.resolve()),
+        "--messages-dir", str((Path(karmCore.dirname()) / "base" / "defs").resolve()),
         "--paper-muncher", str(paperMuncher.path.resolve()),
         "--reftest-dir", str(TESTS_DIR.resolve()),
         "--html5lib-binary", str(html5libRunner.path.resolve()),

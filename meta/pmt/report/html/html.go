@@ -119,7 +119,7 @@ func (r *Reporter) Finish(suites []core.SuiteSummary) error {
 		return err
 	}
 
-	page := pageView{Title: report.RunLine(r.info), Start: r.info.StartedAt, Groups: groupNames}
+	page := pageView{Title: "pmt " + report.RunLine(r.info), Start: r.info.StartedAt, Groups: groupNames}
 	for _, summary := range suites {
 		suite := suiteView{SuiteSummary: summary, Title: report.SuiteLine(summary)}
 		for _, record := range r.records[summary.Name] {

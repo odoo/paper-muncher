@@ -19,6 +19,7 @@ import (
 type Terminal struct {
 	out   io.Writer
 	live  bool
+	color painter
 	start time.Time
 
 	// Live only.
@@ -40,9 +41,10 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 var _ core.Reporter = (*Terminal)(nil)
 
 // NewTerminal returns a Terminal that writes to out.
-// It is live when out is a terminal.
+// It is live and in colour when out is a terminal.
 func NewTerminal(out io.Writer) *Terminal {
-	return &Terminal{out: out, live: isTerminal(out)}
+	live := isTerminal(out)
+	return &Terminal{out: out, live: live, color: painter(live)}
 }
 
 // isTerminal reports whether out is a terminal.
@@ -57,7 +59,7 @@ func isTerminal(out io.Writer) bool {
 
 // Start prints a header saying where the run happens.
 func (t *Terminal) Start(info model.RunInfo) {
-	fmt.Fprintf(t.out, "%s\n\n", RunLine(info))
+	fmt.Fprintf(t.out, "%s  %s\n\n", t.color.paint(bold, "pmt"), t.color.paint(dim, RunLine(info)))
 
 	t.start = info.StartedAt
 	if t.live {
@@ -75,7 +77,7 @@ func RunLine(info model.RunInfo) string {
 		}
 		where += "  "
 	}
-	return fmt.Sprintf("pmt  %s%s/%s", where, info.OS, info.Arch)
+	return fmt.Sprintf("%s%s/%s", where, info.OS, info.Arch)
 }
 
 // tick draws the live lines until the run ends, also while no test finishes.
@@ -122,12 +124,12 @@ func (t *Terminal) Add(record model.Record) {
 // the suite's live line.
 func (t *Terminal) SuiteDone(summary core.SuiteSummary) {
 	if !t.live {
-		fmt.Fprintln(t.out, SuiteLine(summary))
+		fmt.Fprintln(t.out, t.color.suiteLine(summary))
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.line(summary.Name).done = SuiteLine(summary)
+	t.line(summary.Name).done = t.color.suiteLine(summary)
 	t.draw()
 }
 
@@ -156,7 +158,7 @@ func (t *Terminal) draw() {
 			if line.unexpected > 0 {
 				problems = fmt.Sprintf("%d unexpected", line.unexpected)
 			}
-			text = statusLine(sign, line.name, line.count, line.passed, time.Since(line.start).Round(100*time.Millisecond), problems)
+			text = t.color.statusLine(sign, line.name, line.count, line.passed, time.Since(line.start).Round(100*time.Millisecond), problems)
 		}
 		fmt.Fprintf(t.out, "\r\x1b[2K%s\n", text) // clear the line, then write it
 	}
@@ -166,30 +168,38 @@ func (t *Terminal) draw() {
 // SuiteLine is the line a suite gets once it is done: its count, time and
 // problems.
 func SuiteLine(summary core.SuiteSummary) string {
-	symbol := "✓"
+	return painter(false).suiteLine(summary)
+}
+
+func (p painter) suiteLine(summary core.SuiteSummary) string {
+	symbol := p.paint(green, "✓")
 	switch {
 	case len(summary.Errs) > 0:
-		symbol = "!"
+		symbol = p.paint(red, "!")
 	case len(summary.Mismatches) > 0:
-		symbol = "✗"
+		symbol = p.paint(red, "✗")
 	}
 	total := 0
 	for _, count := range summary.Counts {
 		total += count
 	}
-	return statusLine(symbol, summary.Name, total, summary.Counts[model.Pass], summary.Duration, problems(summary))
+	return p.statusLine(symbol, summary.Name, total, summary.Counts[model.Pass], summary.Duration, problems(summary))
 }
 
 // statusLine is a suite's line, live or final:
 // "✓ reftest    837 · 93.5% pass · 2.813s  (2 unexpected)".
-func statusLine(sign, name string, count, passed int, took time.Duration, problems string) string {
+func (p painter) statusLine(sign, name string, count, passed int, took time.Duration, problems string) string {
 	line := fmt.Sprintf("%s %-18s %d · ", sign, name, count)
 	if count > 0 {
-		line += fmt.Sprintf("%.1f%% pass · ", 100*float64(passed)/float64(count))
+		rate := fmt.Sprintf("%.1f%% pass", 100*float64(passed)/float64(count))
+		if passed == count {
+			rate = p.paint(green, rate)
+		}
+		line += rate + " · "
 	}
-	line += took.Round(time.Millisecond).String()
+	line += p.paint(dim, took.Round(time.Millisecond).String())
 	if problems != "" {
-		line += "  (" + problems + ")"
+		line += "  " + p.paint(red, "("+problems+")")
 	}
 	return line
 }
@@ -208,14 +218,28 @@ func (t *Terminal) Finish(suites []core.SuiteSummary) error {
 		t.errors(summary.Errs)
 		t.mismatches(summary.Mismatches)
 
-		last := problems(summary)
+		last := t.color.paint(red, problems(summary))
 		if counted := counts(summary.Counts); counted != "" {
 			last = counted + " · " + last
 		}
 		fmt.Fprintf(t.out, " └─ %s\n", last)
 	}
-	fmt.Fprintf(t.out, "\ntotal %v\n", time.Since(t.start).Round(time.Millisecond))
+	total := fmt.Sprintf("total %v", time.Since(t.start).Round(time.Millisecond))
+	fmt.Fprintf(t.out, "\n%s\n", t.color.paint(dim, total))
 	return nil
+}
+
+// Message prints a fun line about how the run went.
+func (t *Terminal) Message(text string, failed bool) {
+	emoji, color := "🎉 ", green
+	if failed {
+		emoji, color = "💥 ", yellow
+	}
+	text = "// " + text
+	if t.color {
+		text = emoji + t.color.paint(color, text)
+	}
+	fmt.Fprintln(t.out, text)
 }
 
 // errors prints every error in full. Lines after the first are indented
@@ -223,7 +247,7 @@ func (t *Terminal) Finish(suites []core.SuiteSummary) error {
 func (t *Terminal) errors(errs []error) {
 	for _, err := range errs {
 		text := strings.TrimRight(err.Error(), "\n")
-		fmt.Fprintf(t.out, " ├─ ! %s\n", strings.ReplaceAll(text, "\n", "\n │     "))
+		fmt.Fprintf(t.out, " ├─ %s %s\n", t.color.paint(red, "!"), strings.ReplaceAll(text, "\n", "\n │     "))
 	}
 }
 
@@ -253,7 +277,16 @@ func (t *Terminal) mismatches(records []model.Record) {
 		width = max(width, len(record.ID))
 	}
 	for _, record := range sorted {
-		fmt.Fprintf(t.out, " ├─ ✗ %-*s  %-7v (expected %v)", width, record.ID, record.Actual, record.Expected)
+		color := red
+		switch record.Actual {
+		case model.Pass:
+			color = green
+		case model.Panic:
+			color = purple
+		}
+		fmt.Fprintf(t.out, " ├─ %s %-*s  %s %s", t.color.paint(red, "✗"), width, record.ID,
+			t.color.paint(color, fmt.Sprintf("%-7v", record.Actual)),
+			t.color.paint(dim, fmt.Sprintf("(expected %v)", record.Expected)))
 		if line, _, _ := strings.Cut(record.Message, "\n"); line != "" {
 			fmt.Fprintf(t.out, "  %s", line)
 		}

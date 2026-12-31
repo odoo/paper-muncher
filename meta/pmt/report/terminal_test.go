@@ -68,11 +68,11 @@ fuzz
  └─ 5 pass · 1 fail · 1 unexpected
 `
 
-	// Live, the screen must end up showing what plain mode prints.
+	// Live and in colour, the screen must end up showing what plain mode prints.
 	for _, live := range []bool{false, true} {
 		var output bytes.Buffer
 		terminal := NewTerminal(&output)
-		terminal.live = live
+		terminal.live, terminal.color = live, painter(live)
 		terminal.Start(model.RunInfo{
 			Commit: "3fa9c2e1d0b4ff", Branch: "main", Dirty: true,
 			OS: "linux", Arch: "amd64", StartedAt: time.Now(),
@@ -91,6 +91,9 @@ fuzz
 
 		if live && !strings.Contains(output.String(), "\x1b[2K") {
 			t.Errorf("live output draws nothing in place:\n%q", output.String())
+		}
+		if colored := strings.Contains(output.String(), red); colored != live {
+			t.Errorf("live %v: in colour %v", live, colored)
 		}
 		got, total, _ := strings.Cut(screen(output.String()), "\ntotal ")
 		if _, err := time.ParseDuration(strings.TrimSpace(total)); err != nil {
@@ -113,9 +116,11 @@ func screen(output string) string {
 			lines[row] = ""
 			output = output[len("\x1b[2K"):]
 		case strings.HasPrefix(output, "\x1b["):
-			end := strings.IndexByte(output, 'A')
-			up, _ := strconv.Atoi(output[2:end])
-			row -= up
+			end := strings.IndexAny(output, "Am")
+			if output[end] == 'A' { // cursor up, and not a colour
+				up, _ := strconv.Atoi(output[2:end])
+				row -= up
+			}
 			output = output[end+1:]
 		case output[0] == '\r':
 			output = output[1:]

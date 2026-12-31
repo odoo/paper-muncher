@@ -35,11 +35,12 @@ flags:
 `
 
 var (
-	workers   = core.Flags.Int("j", 0, "how many jobs run at the same time, 0 means the number of CPUs")
-	timeout   = core.Flags.Duration("timeout", 10*time.Second, "time limit of one test")
-	strict    = core.Flags.Bool("strict", false, "every test that does not pass fails the run, also the known failures")
-	noHTML    = core.Flags.Bool("no-html", false, "only print the results, no HTML report")
-	reportDir = core.Flags.String("report-dir", "pmt-report", "the folder for the HTML report, which opens in the browser when the run fails")
+	workers     = core.Flags.Int("j", 0, "how many jobs run at the same time, 0 means the number of CPUs")
+	timeout     = core.Flags.Duration("timeout", 10*time.Second, "time limit of one test")
+	strict      = core.Flags.Bool("strict", false, "every test that does not pass fails the run, also the known failures")
+	noHTML      = core.Flags.Bool("no-html", false, "only print the results, no HTML report")
+	reportDir   = core.Flags.String("report-dir", "pmt-report", "the folder for the HTML report, which opens in the browser when the run fails")
+	messagesDir = core.Flags.String("messages-dir", "", "the folder with Karm's nice.inc and witty.inc, to end the run with one of their messages")
 )
 
 func cmdRun(suites []core.Suite, args []string, stdout, stderr io.Writer) int {
@@ -75,7 +76,8 @@ func cmdRun(suites []core.Suite, args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	reporters := []core.Reporter{report.NewTerminal(stdout)}
+	terminal := report.NewTerminal(stdout)
+	reporters := []core.Reporter{terminal}
 	page := html.New(*reportDir)
 	if !*noHTML {
 		reporters = append(reporters, page)
@@ -88,9 +90,16 @@ func cmdRun(suites []core.Suite, args []string, stdout, stderr io.Writer) int {
 	}
 	summaries, err := runner.Run(ctx, runInfo(ctx), picked)
 	code := exitCode(summaries, err, stderr)
-	if !*noHTML && err == nil {
+	if err != nil {
+		return code
+	}
+	failed := code != 0
+	if text := message(*messagesDir, failed); text != "" {
+		terminal.Message(text, failed)
+	}
+	if !*noHTML {
 		fmt.Fprintln(stdout, "report", page.Path())
-		if code != 0 {
+		if failed {
 			page.Open()
 		}
 	}
