@@ -923,17 +923,9 @@ static void _buildNode(BuilderContext bc, Gc::Ref<Dom::Node> node) {
     }
 }
 
+// FIXME: Dubious at best.
 export Box _buildBlockPseudoElement(Gc::Ref<Dom::PseudoElement> el) {
     auto style = el->computedValues();
-    auto proseStyle = _proseStyleFromStyle(*style);
-    auto spanStyle = _spanStyleFromStyle(*style);
-
-    if (style->content.is<String>()) {
-        auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
-        prose->append(style->content.expect<String>().str());
-        return {style, prose, Some(el)};
-    }
-
     return {style, Some(el)};
 }
 
@@ -967,12 +959,20 @@ static void _buildPseudoElement(BuilderContext bc, Gc::Ref<Dom::PseudoElement> p
                 marker = Io::format("{}.", value);
             }
             _buildText(innerBc, marker.str(), style);
-        } else if (style->content.is<String>()) {
-            // TODO: Expand this to iterate over a Vector of content items (Strings, URLs, Counters)
-            _buildText(innerBc, style->content.expect<String>().str(), style);
-        } else if (auto counter = style->content.is<Style::CounterFunc>()) {
-            auto value = pseudoElement->element()->counters.innerMostValue(counter->name);
-            _buildText(innerBc, Io::toStr(value).str(), style);
+        } else if (auto list = style->content.is<Style::ContentList>()) {
+            for (auto const& item : *list) {
+                item.visit(
+                    [&](String const& string) {
+                        _buildText(innerBc, string, style);
+                    },
+                    [&](Style::CounterFunc const& counter) {
+                        auto value = pseudoElement->element()->counters.innerMostValue(counter.name);
+                        _buildText(innerBc, Io::toStr(value).str(), style);
+                    },
+                    [](auto const&) {
+                    }
+                );
+            }
         }
     };
 
@@ -1047,35 +1047,49 @@ export Box buildElement(Dom::OriginatingElement& el) {
     return buildElement(el.expect<Gc::Ref<Dom::Element>>());
 }
 
+// FIXME: Ugly special case, doesn't process whitespaces correctly, remove asap !
 export Box buildElement(Gc::Ref<Dom::PseudoElement> el, usize pageNumber, RunningPositionMap& runningPos) {
     auto style = el->computedValues();
     auto proseStyle = _proseStyleFromStyle(*style);
     auto spanStyle = _spanStyleFromStyle(*style);
 
-    if (style->content.is<String>()) {
-        auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
-        prose->append(style->content.expect<String>().str());
-        return Box{style, prose, Some(el)};
-    } else if (style->content.is<Style::ElementFunc>()) {
-        auto elt = style->content.expect<Style::ElementFunc>();
-        if (auto infos = runningPos.match(elt, pageNumber)) {
-            Box box = buildElement(infos.expect().element);
-            box.forceStaticPosition = true;
-            return box;
-        }
-    } else if (auto it = style->content.is<Style::CounterFunc>()) {
-        auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
-        if (it->name == Style::CustomIdent{"page"_sym}) {
-            // FIXME: Special case for the page counter for now, remove this once we figure out the pseudo element tree for page margins
-            prose->append(Io::toStr(pageNumber).str());
-        } else {
-            auto maybeCounter = el->counters.innerMost(it->name).v0;
-            prose->append("{}"_f(maybeCounter ? maybeCounter->value : 0).str());
-        }
-        return {style, prose, Some(el)};
-    }
+    return style->content.visit(
+        [&](Style::ContentList const& list) {
+            auto prose = makeRc<Gfx::Prose>(proseStyle, spanStyle);
+            for (auto const& item : list) {
+                item.visit(
+                    [&](String const& string) {
+                        prose->append(string);
+                    },
+                    [&](Style::CounterFunc const& counter) {
+                        if (counter.name == Style::CustomIdent{"page"_sym}) {
+                            // FIXME: Special case for the page counter for now, remove this once we figure out the pseudo element tree for page margins
+                            prose->append(Io::toStr(pageNumber).str());
+                        } else {
+                            auto maybeCounter = el->counters.innerMost(counter.name).v0;
+                            prose->append("{}"_f(maybeCounter ? maybeCounter->value : 0).str());
+                        }
+                    },
+                    [](auto const&) {
+                    }
+                );
+            }
 
-    return {style, Some(el)};
+            return Box{style, prose, Some(el)};
+        },
+        [&](Style::ElementFunc const& elt) {
+            if (auto infos = runningPos.match(elt, pageNumber)) {
+                Box box = buildElement(infos.expect().element);
+                box.forceStaticPosition = true;
+                return box;
+            } else {
+                return Box{style, Some(el)};
+            }
+        },
+        [&](auto const&) {
+            return Box{style, Some(el)};
+        }
+    );
 }
 
 export Box buildDocument(Gc::Ref<Dom::Document> doc) {
