@@ -115,7 +115,10 @@ func renderBlock(ctx context.Context, block testBlock, cases []testCase, timeout
 // verdict judges a case by its rendering and its reference's.
 func verdict(block testBlock, testCase testCase, reference, result rendering) model.Record {
 	actual, message := compare(testCase.tag, reference, result)
-	record := model.Record{ID: testCase.id, Actual: actual, Expected: model.Pass, Message: message}
+	record := model.Record{
+		ID: testCase.id, Actual: actual, Expected: model.Pass, Message: message,
+		Details: details(block, testCase, reference, result),
+	}
 	if marked(block, testCase, "xfail") {
 		record.Expected = model.Fail
 		if actual == model.Pass {
@@ -136,7 +139,7 @@ func compare(tag string, reference, result rendering) (model.Status, string) {
 	case tag == "rendering" && !same:
 		return model.Fail, "differs from the reference"
 	case tag == "error" && same:
-		return model.Fail, "same as the reference"
+		return model.Fail, "same as the reference, but must look different"
 	}
 	return model.Pass, ""
 }

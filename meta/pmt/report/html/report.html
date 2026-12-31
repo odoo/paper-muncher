@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>pmt report</title>
+	<link rel="icon" href="pmt-files/logo.png">
+	<link rel="stylesheet" href="pmt-files/report.css">
+</head>
+<body>
+
+<header>
+	<div class="run">
+		<img src="pmt-files/logo.png" alt="">
+		{{.Title}} {{.Start.Format "2006-01-02 15:04"}}
+	</div>
+	<div class="tabs">
+		{{range .Suites}}
+			<label {{if or .Errs .Mismatches}}class="bad"{{end}}>
+				<input type="radio" name="suite">{{.Name}}
+			</label>
+		{{end}}
+	</div>
+	{{range $group, $name := .Groups}}
+		<label>
+			<input type="checkbox" {{if eq $group 0}}checked{{end}}>
+			{{$name}} <span class="count"></span>
+		</label>
+	{{end}}
+	<input type="search" placeholder="name or message">
+</header>
+
+{{range .Suites}}
+	<section hidden>{{/* until the script has filtered the rows */}}
+		<h2>{{.Title}}</h2>
+		{{range .Errs}}
+			<pre class="error">{{.Error}}</pre>
+		{{end}}
+		{{range .Tests}}
+			{{if .Details}}
+				<details data-group="{{.Group}}" {{if eq .Group 0}}open{{end}}>
+					<summary>{{template "test line" .}}</summary>
+					<template>{{template "details" .}}</template>
+				</details>
+			{{else}}
+				<div class="row" data-group="{{.Group}}">{{template "test line" .}}</div>
+			{{end}}
+		{{end}}
+	</section>
+{{end}}
+
+<dialog></dialog>
+<script src="pmt-files/report.js"></script>
+</body>
+</html>
+
+{{define "test line" -}}
+	<span class="status {{.Actual}}">{{.Actual}}</span>
+	<span class="id">{{.ID}}</span>
+	<span class="message">{{.Message}}</span>
+{{end}}
+
+{{define "details"}}
+	{{$page := .PagePath}}
+	<div class="details">
+		{{range .Details}}
+			<figure>
+				<figcaption>
+					{{.Label}}
+					{{if .Page}}
+						<a href="{{$page}}" target="_blank" title="Open in a new tab">↗</a>
+					{{end}}
+					{{if and $page (eq .Label "Actual")}}
+						<button data-page="{{$page}}" title="Copy the command that opens this test in vaev-browser. There, right click or F12 opens the inspector.">inspect</button>
+					{{end}}
+				</figcaption>
+				{{if .ImagePath}}
+					<img src="{{.ImagePath}}" loading="lazy">
+				{{else if .Page}}
+					<iframe src="{{$page}}" style="--width: {{.Page.Width}}; --height: {{.Page.Height}}" loading="lazy"></iframe>
+				{{else if .Text}}
+					<pre>{{.Text}}</pre>
+				{{else}}
+					<div class="none">none</div>
+				{{end}}
+			</figure>
+		{{end}}
+		{{if .Differ}}
+			<figure>
+				<figcaption>Difference</figcaption>
+				<div class="difference">
+					{{range .Images}}
+						<img src="{{.}}" loading="lazy">
+					{{end}}
+				</div>
+			</figure>
+		{{end}}
+	</div>
+{{end}}

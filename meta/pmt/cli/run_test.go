@@ -4,14 +4,38 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"pmt/core"
+	"pmt/core/coretest"
 	"pmt/model"
 )
+
+func TestMain(m *testing.M) {
+	*noHTML = true // no test should open a browser
+	os.Exit(m.Run())
+}
+
+func TestReport(t *testing.T) {
+	coretest.SetFlag(t, reportDir, t.TempDir())
+	page := filepath.Join(*reportDir, "index.html")
+	ok := suiteReturning("ok", nil, model.Record{ID: "a", Actual: model.Pass})
+
+	runCLI([]core.Suite{ok}, "run", "ok")
+	if _, err := os.Stat(page); err == nil {
+		t.Error("--no-html wrote a report")
+	}
+
+	coretest.SetFlag(t, noHTML, false)
+	_, stdout, _ := runCLI([]core.Suite{ok}, "run", "ok")
+	if _, err := os.Stat(page); err != nil || !strings.Contains(stdout, page) {
+		t.Errorf("report: %v, stdout = %q, want a report and its path", err, stdout)
+	}
+}
 
 func TestRunExitCodes(t *testing.T) {
 	suites := []core.Suite{

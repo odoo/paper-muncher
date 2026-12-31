@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 var (
 	image   = rendering{image: []byte("a")}
 	other   = rendering{image: []byte("b")}
-	crashed = rendering{failure: model.Panic, message: "panic: boom"}
+	crashed = rendering{failure: model.Panic, message: "panic: boom", stderr: "panic: boom\nbacktrace"}
 	hung    = rendering{failure: model.Timeout, message: "timed out after 10s"}
 )
 
@@ -31,7 +32,7 @@ func TestCompare(t *testing.T) {
 		{"rendering, same image", "rendering", image, image, model.Pass, ""},
 		{"rendering, other image", "rendering", image, other, model.Fail, "differs from the reference"},
 		{"error, other image", "error", image, other, model.Pass, ""},
-		{"error, same image", "error", image, image, model.Fail, "same as the reference"},
+		{"error, same image", "error", image, image, model.Fail, "same as the reference, but must look different"},
 		{"case crashed", "error", image, crashed, model.Panic, "panic: boom"},
 		{"case timed out", "rendering", image, hung, model.Timeout, "timed out after 10s"},
 		{"reference crashed", "rendering", crashed, crashed, model.Panic, "reference: panic: boom"},
@@ -71,6 +72,43 @@ func TestVerdictXfail(t *testing.T) {
 	onBlock := verdict(testBlock{props: xfail}, testCase{tag: "rendering"}, image, other)
 	if onBlock.Expected != model.Fail {
 		t.Errorf("xfail on the block: Expected = %v, want %v", onBlock.Expected, model.Fail)
+	}
+}
+
+func TestVerdictShowsTheImages(t *testing.T) {
+	page := testCase{tag: "rendering", props: map[string]string{"help": "a box"}, document: "<html/>"}
+	want := []model.Detail{
+		{Label: "Help", Text: "a box"},
+		{Label: "Actual", Image: other.image},
+		{Label: "Reference", Image: image.image},
+		{Label: "Browser", Page: &model.Page{Source: "<!DOCTYPE html>\n<html/>", Width: "300px", Height: "200px"}},
+		{Label: "Source", Text: "<html/>"},
+	}
+	block := testBlock{props: map[string]string{"width": "300px"}}
+	if details := verdict(block, page, image, other).Details; !reflect.DeepEqual(details, want) {
+		t.Errorf("details = %v, want %v", details, want)
+	}
+
+	for _, name := range []string{"inputs", "header", "footer"} {
+		withFile := testCase{tag: "rendering", props: map[string]string{name: "a.html"}, document: "<own/>"}
+		browser := verdict(testBlock{reference: page}, withFile, image, other).Details[2]
+		if browser.Label != "Browser (reference)" || browser.Page.Source != "<!DOCTYPE html>\n<html/>" {
+			t.Errorf("with %s: browser shows %v, want the reference", name, browser)
+		}
+	}
+
+	mustDiffer := verdict(testBlock{}, testCase{tag: "error"}, image, image).Details[1]
+	if want := "Reference (must look different)"; mustDiffer.Label != want {
+		t.Errorf("label of an <error> reference = %q, want %q", mustDiffer.Label, want)
+	}
+
+	for _, details := range [][]model.Detail{
+		verdict(testBlock{}, page, image, crashed).Details,
+		verdict(testBlock{}, page, crashed, image).Details,
+	} {
+		if want := (model.Detail{Label: "Stderr", Text: crashed.stderr}); !reflect.DeepEqual(details[0], want) {
+			t.Errorf("after a crash: first detail = %v, want %v", details[0], want)
+		}
 	}
 }
 
@@ -122,6 +160,9 @@ func TestJobs(t *testing.T) {
 		}
 		for _, record := range records {
 			got[record.ID] = record.Actual.String() + " " + record.Expected.String()
+			if record.ID == "x.xhtml#fallback.1" && record.Details[0].Text != "panic: boom\n" {
+				t.Errorf("details of a crash = %v, want what paper-muncher printed first", record.Details)
+			}
 		}
 	}
 	want := map[string]string{

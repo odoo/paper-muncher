@@ -19,6 +19,7 @@ type rendering struct {
 	image   []byte       // nil when paper-muncher made no image
 	failure model.Status // Timeout or Panic, when there is no image
 	message string
+	stderr  string // what it printed when it failed
 }
 
 // render runs paper-muncher on one case. The error is about pmt itself, such
@@ -41,12 +42,12 @@ func render(ctx context.Context, block testBlock, testCase testCase, dir string,
 	}
 
 	if outcome.Failure != model.Unset {
-		return rendering{failure: outcome.Failure, message: outcome.Message}, nil
+		return rendering{failure: outcome.Failure, message: outcome.Message, stderr: string(outcome.Stderr)}, nil
 	}
 
 	image, err := os.ReadFile(output)
 	if errors.Is(err, os.ErrNotExist) {
-		return rendering{failure: model.Panic, message: "paper-muncher wrote no image"}, nil
+		return rendering{failure: model.Panic, message: "paper-muncher wrote no image", stderr: string(outcome.Stderr)}, nil
 	}
 	if err != nil {
 		return rendering{}, err
@@ -59,10 +60,8 @@ func render(ctx context.Context, block testBlock, testCase testCase, dir string,
 func renderTogether(ctx context.Context, block testBlock, cases []testCase, dir string, timeout time.Duration) ([]rendering, error) {
 	var pages []string
 	for _, testCase := range cases {
-		props := testCase.props
-		// These need a command line of their own, so the cases are rendered one by one.
-		if props["inputs"] != "" || props["header"] != "" || props["footer"] != "" {
-			return nil, nil
+		if usesOtherFiles(testCase) {
+			return nil, nil // it needs a command line of its own
 		}
 		page, err := writePage(dir, testCase)
 		if err != nil {
@@ -98,7 +97,21 @@ func renderTogether(ctx context.Context, block testBlock, cases []testCase, dir 
 // writePage writes a case's page into dir and returns its path.
 func writePage(dir string, testCase testCase) (string, error) {
 	page := filepath.Join(dir, fmt.Sprintf("%d.xhtml", testCase.number))
-	return page, os.WriteFile(page, []byte("<!DOCTYPE html>\n"+testCase.document), 0o644)
+	return page, os.WriteFile(page, []byte(pageSource(testCase)), 0o644)
+}
+
+// usesOtherFiles reports whether paper-muncher gets more than the case's page.
+func usesOtherFiles(testCase testCase) bool {
+	return testCase.props["inputs"] != "" || testCase.props["header"] != "" || testCase.props["footer"] != ""
+}
+
+func pageSource(testCase testCase) string {
+	return "<!DOCTYPE html>\n" + testCase.document
+}
+
+// pageSize returns the width and height the cases of a block render at.
+func pageSize(block testBlock) (string, string) {
+	return cmp.Or(block.props["width"], "200px"), cmp.Or(block.props["height"], "200px")
 }
 
 // blockArguments gives paper-muncher the settings every case of a block
@@ -107,8 +120,8 @@ func blockArguments(block testBlock) []string {
 	args := []string{"--feature", "*=on", "wkhtmltopdf-quirks-*=off"}
 	args = append(args, strings.Fields(block.props["features"])...)
 	args = append(args, "--quiet")
-	args = append(args, "--width", cmp.Or(block.props["width"], "200px"))
-	args = append(args, "--height", cmp.Or(block.props["height"], "200px"))
+	width, height := pageSize(block)
+	args = append(args, "--width", width, "--height", height)
 	for _, name := range []string{"flow", "margins", "scale"} {
 		if value := block.props[name]; value != "" {
 			args = append(args, "--"+name, value)

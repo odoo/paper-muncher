@@ -43,6 +43,23 @@ type Record struct {
 	Suite, ID        string
 	Actual, Expected Status
 	Message          string
+	Details          []Detail
+}
+
+// Detail is something a report can show about a test, such as the image it
+// made: a text, an image or a page.
+type Detail struct {
+	Label string
+	Text  string
+	Image []byte
+	Page  *Page
+}
+
+// Page is a page the browser can render. It has a File or a Source.
+type Page struct {
+	File          string // its path
+	Source        string // its XHTML
+	Width, Height string // in CSS units, such as "800px"
 }
 
 // Mismatch reports whether r should fail the run.

@@ -57,23 +57,25 @@ func isTerminal(out io.Writer) bool {
 
 // Start prints a header saying where the run happens.
 func (t *Terminal) Start(info model.RunInfo) {
-	commit := info.Commit[:min(7, len(info.Commit))]
-
-	dirty := ""
-	if info.Dirty {
-		dirty = " (dirty)"
-	}
-
-	where := "" // empty outside a git checkout
-	if commit != "" {
-		where = fmt.Sprintf("%s on %s%s  ", commit, info.Branch, dirty)
-	}
-	fmt.Fprintf(t.out, "pmt  %s%s/%s\n\n", where, info.OS, info.Arch)
+	fmt.Fprintf(t.out, "%s\n\n", RunLine(info))
 
 	t.start = info.StartedAt
 	if t.live {
 		go t.tick()
 	}
+}
+
+// RunLine says where a run happens.
+func RunLine(info model.RunInfo) string {
+	where := "" // empty outside a git checkout
+	if info.Commit != "" {
+		where = fmt.Sprintf("%.7s on %s", info.Commit, info.Branch)
+		if info.Dirty {
+			where += " (dirty)"
+		}
+		where += "  "
+	}
+	return fmt.Sprintf("pmt  %s%s/%s", where, info.OS, info.Arch)
 }
 
 // tick draws the live lines until the run ends, also while no test finishes.
@@ -120,12 +122,12 @@ func (t *Terminal) Add(record model.Record) {
 // the suite's live line.
 func (t *Terminal) SuiteDone(summary core.SuiteSummary) {
 	if !t.live {
-		fmt.Fprintln(t.out, suiteLine(summary))
+		fmt.Fprintln(t.out, SuiteLine(summary))
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.line(summary.Name).done = suiteLine(summary)
+	t.line(summary.Name).done = SuiteLine(summary)
 	t.draw()
 }
 
@@ -161,9 +163,9 @@ func (t *Terminal) draw() {
 	t.drawn = len(t.lines)
 }
 
-// suiteLine is the line a suite gets once it is done: its count, time and
+// SuiteLine is the line a suite gets once it is done: its count, time and
 // problems.
-func suiteLine(summary core.SuiteSummary) string {
+func SuiteLine(summary core.SuiteSummary) string {
 	symbol := "✓"
 	switch {
 	case len(summary.Errs) > 0:

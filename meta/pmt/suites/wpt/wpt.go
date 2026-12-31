@@ -3,7 +3,6 @@ package wpt
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,12 +41,12 @@ func jobs(_ context.Context, options core.Options) ([]core.Job, error) {
 }
 
 func run(ctx context.Context, processes int) ([]model.Record, error) {
-	report, err := os.CreateTemp("", "pmt-wpt-*.json")
+	log, err := os.CreateTemp("", "pmt-wpt-*.json")
 	if err != nil {
 		return nil, err
 	}
-	report.Close()
-	defer os.Remove(report.Name())
+	log.Close()
+	defer os.Remove(log.Name())
 
 	args := []string{
 		"run", "--no-manifest-update", "--no-fail-on-unexpected",
@@ -55,7 +54,7 @@ func run(ctx context.Context, processes int) ([]model.Record, error) {
 		"--test-type", "reftest",
 		"--processes", strconv.Itoa(processes),
 		"--binary", *core.PaperMuncher,
-		"--log-wptreport", report.Name(),
+		"--log-raw", log.Name(), "--reftest-screenshot", "always",
 	}
 	if *path != "" {
 		args = append(args, "paper_muncher", *path)
@@ -77,57 +76,25 @@ func run(ctx context.Context, processes int) ([]model.Record, error) {
 		return nil, fmt.Errorf("failed:\n%s", output[max(0, len(output)-2000):])
 	}
 
-	return readReport(report.Name())
-}
-
-func pmtStatus(wptStatus string) model.Status {
-	switch wptStatus {
-	case "PASS":
-		return model.Pass
-	case "SKIP":
-		return model.Skip
-	case "TIMEOUT":
-		return model.Timeout
-	case "CRASH":
-		return model.Panic
-	default:
-		return model.Fail
+	records, err := readLog(log.Name())
+	if err != nil {
+		return nil, err
 	}
+	return expectGolden(records)
 }
 
-func readReport(reportPath string) ([]model.Record, error) {
+// expectGolden expects the golden tests to pass. Only they can fail the run,
+// the others just count in the pass rate.
+func expectGolden(records []model.Record) ([]model.Record, error) {
 	goldenTests, err := os.ReadFile(*golden)
 	if err != nil {
 		return nil, err
 	}
 	mustPass := strings.Fields(string(goldenTests))
 
-	data, err := os.ReadFile(reportPath)
-	if err != nil {
-		return nil, err
-	}
-	var report struct {
-		Results []struct{ Test, Status, Message string }
-	}
-	if err := json.Unmarshal(data, &report); err != nil {
-		return nil, fmt.Errorf("wptrunner's report: %w", err)
-	}
-
-	var records []model.Record
-	for _, result := range report.Results {
-		record := model.Record{ID: result.Test, Actual: pmtStatus(result.Status), Message: result.Message}
-		// Only golden tests can fail the run, the others just count in the pass rate.
-		if slices.Contains(mustPass, result.Test) {
-			record.Expected = model.Pass
-		}
-		records = append(records, record)
-	}
-	if *path != "" {
-		return records, nil // runs only a part of the golden tests
-	}
-	for _, test := range mustPass {
-		if !slices.ContainsFunc(records, func(record model.Record) bool { return record.ID == test }) {
-			return records, fmt.Errorf("golden test %s did not run", test)
+	for index, record := range records {
+		if slices.Contains(mustPass, record.ID) {
+			records[index].Expected = model.Pass
 		}
 	}
 	return records, nil

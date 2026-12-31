@@ -134,7 +134,10 @@ func runGroup(ctx context.Context, runner string, tests []test, timeout time.Dur
 		if actual == model.Unset {
 			actual, message = compare(lines[index])
 		}
-		records = append(records, model.Record{ID: test.id, Actual: actual, Expected: test.expected, Message: message})
+		records = append(records, model.Record{
+			ID: test.id, Actual: actual, Expected: test.expected, Message: message,
+			Details: details(test, outcome, lines[index]),
+		})
 	}
 	return records, nil
 }

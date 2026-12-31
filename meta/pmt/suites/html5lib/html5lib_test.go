@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -32,6 +33,19 @@ func TestCompare(t *testing.T) {
 				t.Errorf("compare = %v, %q, want %v, %q", got, message, test.want, test.message)
 			}
 		})
+	}
+}
+
+func TestDetailsShowTheFirstDifference(t *testing.T) {
+	line := []byte(`{"reference": "<a>\n", "actual": ["<a>\n", [["b", "<"]]]}`)
+	got := details(test{input: []byte("<b>")}, core.Outcome{}, line)
+	want := []model.Detail{
+		{Label: "Actual (output 2 of 2)", Text: "[\n  [\n    \"b\",\n    \"<\"\n  ]\n]\n"},
+		{Label: "Reference", Text: "<a>\n"},
+		{Label: "Input", Text: "<b>"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("details = %v, want %v", got, want)
 	}
 }
 
@@ -149,6 +163,9 @@ func TestRunGroup(t *testing.T) {
 			for _, record := range records {
 				got = append(got, record.Actual)
 			}
+			if last := records[len(records)-1]; scenario.inputs[len(records)-1] == "crash" && last.Details[0].Text != "boom\n" {
+				t.Errorf("details of the crash = %v, want what the runner printed", last.Details)
+			}
 			starts, _ := os.ReadFile(filepath.Join(dir, "starts"))
 			if !slices.Equal(got, scenario.want) || bytes.Count(starts, []byte("\n")) != scenario.starts {
 				t.Errorf("got %v from %d runner starts, want %v from %d", got, bytes.Count(starts, []byte("\n")), scenario.want, scenario.starts)
@@ -169,7 +186,7 @@ for input in "$@"; do
 	case "$(cat "$input")" in
 	fail) echo '{"reference": "a", "actual": ["b"]}' ;;
 	silent) ;;
-	crash) echo '{"reference": "a", "actual": ["a"]}'; exit 1 ;;
+	crash) echo '{"reference": "a", "actual": ["a"]}'; echo boom >&2; exit 1 ;;
 	*) echo '{"reference": "a", "actual": ["a"]}' ;;
 	esac
 done
