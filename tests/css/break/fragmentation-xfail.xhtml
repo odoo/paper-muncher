@@ -23,11 +23,11 @@
         <div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/>
     </rendering>
 
-    <rendering help="wkhtmltopdf parity (Odoo reports): content of a flex item must continue on the next pages (Bootstrap .row > .col-*), it is currently cut after the first page" xfail="true">
+    <rendering help="flex item content continues across pages (Bootstrap .row > .col-*)">
         <div style="display: flex"><div style="flex: 1 1 auto"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div>
     </rendering>
 
-    <rendering help="wkhtmltopdf parity (Odoo reports): same with flex-wrap and a 100% flex item, as Bootstrap does" xfail="true">
+    <rendering help="flex item content continues across pages with flex-wrap, as in Bootstrap">
         <div style="display: flex; flex-wrap: wrap"><div style="flex: 0 0 100%; max-width: 100%"><div class="box a"/><div class="box b"/><div class="box c"/><div class="box a"/><div class="box b"/><div class="box c"/></div></div>
     </rendering>
 </test>
