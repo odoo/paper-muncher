@@ -769,6 +769,7 @@ struct FlexFormatingContext : FormatingContext {
                     .fragmentainer = input.fragmentainer,
                     .knownSize = fa.extractMainAxisAndFillOptOther(i.flexBaseSize),
                     .availableSpace = availableSpace,
+                    .containingBlock = availableSpace,
                 }
             );
         }
@@ -1090,7 +1091,7 @@ struct FlexFormatingContext : FormatingContext {
                     .fragmentainer = input.fragmentainer,
                     .knownSize = fa.extractMainAxisAndFillOptOther(i.usedSize),
                     .availableSpace = fa.extractMainAxisAndFillOther(i.usedSize, availableCrossSpace),
-                    .containingBlock = fa.extractMainAxisAndFillOther(i.usedSize, availableCrossSpace),
+                    .containingBlock = fa.buildPair(_usedMainSize, fa.crossAxis(availableSpace)),
                 }
             );
         }
