@@ -126,37 +126,41 @@ export enum struct SystemColor : u8 {
 
 // https://drafts.csswg.org/css-color-4/#hue-syntax
 // <hue> = <number> | <angle>
-export using Hue = Union<Number, Angle>;
+export using Hue = Union<ChannelNumber, ChannelAngle>;
 
 // https://drafts.csswg.org/css-color-4/#alpha-syntax
 // <alpha-value> = <number> | <percentage>
-export using AlphaValue = Union<Number, Percentage>;
+export using AlphaValue = Union<ChannelNumber, ChannelPercentage>;
 
-export using ColorComponent = Union<Number, Percentage, Keywords::None>;
+export using ColorComponent = Union<ChannelNumber, ChannelPercentage, Keywords::None>;
 export using HueComponent = Meta::ListFlatten<Union<Hue, Keywords::None>>;
 export using AlphaComponent = Meta::ListFlatten<Union<AlphaValue, Keywords::None>>;
 
+export struct OriginColor;
+
 // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
 export struct Oklch {
+    Opt<Box<OriginColor>> origin;
     ColorComponent lightness;
     ColorComponent chroma;
     HueComponent hue;
     Opt<AlphaComponent> alpha;
 
     void repr(Io::Emit& e) const {
-        e("(oklch {} {} {} {})", lightness, chroma, hue, alpha);
+        e("(oklch {} {} {} {} {})", origin, lightness, chroma, hue, alpha);
     }
 };
 
 // https://drafts.csswg.org/css-color-4/#rgb-functions
 export struct Rgb {
+    Opt<Box<OriginColor>> origin;
     ColorComponent red;
     ColorComponent green;
     ColorComponent blue;
     Opt<AlphaComponent> alpha;
 
     void repr(Io::Emit& e) const {
-        e("(rgb {} {} {} {})", red, green, blue, alpha);
+        e("(rgb {} {} {} {} {})", origin, red, green, blue, alpha);
     }
 };
 
@@ -179,24 +183,26 @@ export struct PredefinedColor {
         _LEN,
     };
 
+    Opt<Box<OriginColor>> origin;
     Space space;
     Array<ColorComponent, 3> components;
     Opt<AlphaComponent> alpha;
 
     void repr(Io::Emit& e) const {
-        e("(color {} {} {})", space, components, alpha);
+        e("(color {} {} {} {})", origin, space, components, alpha);
     }
 };
 
 // https://drafts.csswg.org/css-color-4/#the-hsl-notation
 export struct Hsl {
+    Opt<Box<OriginColor>> origin;
     HueComponent hue;
     ColorComponent saturation;
     ColorComponent lightness;
     Opt<AlphaComponent> alpha;
 
     void repr(Io::Emit& e) const {
-        e("(hsl {} {} {} {})", hue, saturation, lightness, alpha);
+        e("(hsl {} {} {} {} {})", origin, hue, saturation, lightness, alpha);
     }
 };
 
@@ -212,6 +218,15 @@ export using Color = Union<
     Keywords::CurrentColor,
     SystemColor,
     Box<ColorMix>>;
+
+// https://drafts.csswg.org/css-color-5/#relative-syntax
+export struct OriginColor {
+    Color color;
+
+    void repr(Io::Emit& e) const {
+        e("{}", color);
+    }
+};
 
 // https://drafts.csswg.org/css-color-5/#funcdef-color-mix
 export struct ColorMix {
@@ -422,6 +437,15 @@ struct ValueParser<Color> {
         return Ok(color.withAlpha(alpha));
     }
 
+    static Res<Opt<Box<OriginColor>>> _parseOriginColor(Cursor<Sst>& scan) {
+        eatWhitespace(scan);
+        if (not scan.skip(Token::ident("from")))
+            return Ok(NONE);
+
+        eatWhitespace(scan);
+        return Ok(Some(makeBox<OriginColor>(try$(parseValue<Color>(scan)))));
+    }
+
     static Res<Opt<AlphaComponent>> _parseAlphaComponent(Cursor<Sst>& scan) {
         eatWhitespace(scan);
         if (not scan.skip(Token::delim("/")))
@@ -456,13 +480,15 @@ struct ValueParser<Color> {
         return NONE;
     }
 
-    // https://drafts.csswg.org/css-color-4/#color-function
-    // color() = color( <colorspace-params> [ / [ <alpha-value> | none ] ]? )
-    // <colorspace-params> = [ <predefined-rgb-params> | <xyz-params>]
+    // https://drafts.csswg.org/css-color-5/#color-function
+    // color() = color( [from <color>]? <colorspace-params> [ / [ <alpha-value> | none ] ]? )
+    // <colorspace-params> = [<custom-params> | <predefined-rgb-params> | <xyz-params>]
     // <predefined-rgb-params> = <predefined-rgb> [ <number> | <percentage> | none ]{3}
     // <xyz-params> = <xyz-space> [ <number> | <percentage> | none ]{3}
     static Res<PredefinedColor> _parseColorFunc(Sst const& s) {
         Cursor<Sst> scan = s.content;
+
+        auto origin = try$(_parseOriginColor(scan));
 
         eatWhitespace(scan);
         auto space = _parsePredefinedColorSpace(scan);
@@ -484,7 +510,7 @@ struct ValueParser<Color> {
         if (not scan.ended())
             return Error::invalidData("unexpected tokens at the end of color()");
 
-        return Ok(PredefinedColor{*space, {first, second, third}, alpha});
+        return Ok(PredefinedColor{std::move(origin), *space, {first, second, third}, alpha});
     }
 
     static Res<Gfx::Color> _parseLegacyFuncColor(Sst const& s) {
@@ -524,12 +550,14 @@ struct ValueParser<Color> {
         });
     }
 
-    // https://drafts.csswg.org/css-color-4/#rgb-functions
-    // <modern-rgb-syntax> = rgb(
-    //  [ <number> | <percentage> | none]{3}
-    //  [ / [<alpha-value> | none] ]? )
+    // https://drafts.csswg.org/css-color-5/#relative-RGB
+    // <modern-rgb-syntax> = rgb( [ from <color> ]?
+    //         [ <number> | <percentage> | none]{3}
+    //         [ / [<alpha-value> | none] ]?  )
     static Res<Rgb> _parseRgbFunc(Sst const& s) {
         Cursor<Sst> scan = s.content;
+
+        auto origin = try$(_parseOriginColor(scan));
 
         eatWhitespace(scan);
         auto red = try$(parseValue<ColorComponent>(scan));
@@ -546,17 +574,19 @@ struct ValueParser<Color> {
         if (not scan.ended())
             return Error::invalidData("unexpected tokens at the end of rgb()");
 
-        return Ok(Rgb{red, green, blue, alpha});
+        return Ok(Rgb{std::move(origin), red, green, blue, alpha});
     }
 
-    // https://drafts.csswg.org/css-color-4/#the-hsl-notation
-    // <modern-hsl-syntax> = hsl(
-    //  [<hue> | none]
-    //  [<percentage> | <number> | none]
-    //  [<percentage> | <number> | none]
-    //  [ / [<alpha-value> | none] ]? )
+    // https://drafts.csswg.org/css-color-5/#relative-HSL
+    // <modern-hsl-syntax> = hsl([from <color>]?
+    //           [<hue> | none]
+    //           [<percentage> | <number> | none]
+    //           [<percentage> | <number> | none]
+    //           [ / [<alpha-value> | none] ]? )
     static Res<Hsl> _parseHslFunc(Sst const& s) {
         Cursor<Sst> scan = s.content;
+
+        auto origin = try$(_parseOriginColor(scan));
 
         eatWhitespace(scan);
         auto hue = try$(parseValue<HueComponent>(scan));
@@ -573,16 +603,19 @@ struct ValueParser<Color> {
         if (not scan.ended())
             return Error::invalidData("unexpected tokens at the end of hsl()");
 
-        return Ok(Hsl{hue, saturation, lightness, alpha});
+        return Ok(Hsl{std::move(origin), hue, saturation, lightness, alpha});
     }
 
-    // https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch
-    // oklch() = oklch( [ <percentage> | <number> | none]
-    //       [ <percentage> | <number> | none]
-    //       [ <hue> | none]
-    //       [ / [<alpha-value> | none] ]? )
+    // https://drafts.csswg.org/css-color-5/#relative-OkLCh
+    // oklch() = oklch([from <color>]?
+    //           [<percentage> | <number> | none]
+    //           [<percentage> | <number> | none]
+    //           [<hue> | none]
+    //           [ / [<alpha-value> | none] ]? )
     static Res<Oklch> _parseOklchFunc(Sst const& s) {
         Cursor<Sst> scan = s.content;
+
+        auto origin = try$(_parseOriginColor(scan));
 
         eatWhitespace(scan);
         auto lightness = try$(parseValue<ColorComponent>(scan));
@@ -599,7 +632,7 @@ struct ValueParser<Color> {
         if (not scan.ended())
             return Error::invalidData("unexpected tokens at the end of oklch()");
 
-        return Ok(Oklch{lightness, chroma, hue, alpha});
+        return Ok(Oklch{std::move(origin), lightness, chroma, hue, alpha});
     }
 
     // https://drafts.csswg.org/css-color-5/#funcdef-color-mix
@@ -705,6 +738,16 @@ struct ValueParser<Color> {
 
 export template <>
 struct ValueSerializer<Color> {
+    // https://drafts.csswg.org/css-color-5/#serial-relative-color
+    static Res<> _serializeOriginColor(Io::TextWriter& w, Opt<Box<OriginColor>> const& origin) {
+        if (not origin)
+            return Ok();
+
+        try$(w.writeStr("from "s));
+        try$(serialize(w, (*origin)->color));
+        return w.writeStr(" "s);
+    }
+
     // https://drafts.csswg.org/css-color-4/#serializing-color-values
     static Res<> serialize(Io::TextWriter& w, Color const& value) {
         // FIXME: This is a rough approximate of the spec and only supports srgb.
@@ -735,6 +778,7 @@ struct ValueSerializer<Color> {
             // https://drafts.csswg.org/css-color-4/#serializing-sRGB-values
             [&](Rgb const& rgb) -> Res<> {
                 try$(w.writeStr("rgb("s));
+                try$(_serializeOriginColor(w, rgb.origin));
                 try$(serializeValue(w, rgb.red));
                 try$(w.writeStr(" "s));
                 try$(serializeValue(w, rgb.green));
@@ -751,6 +795,7 @@ struct ValueSerializer<Color> {
             // https://drafts.csswg.org/css-color-4/#serializing-sRGB-values
             [&](Hsl const& hsl) -> Res<> {
                 try$(w.writeStr("hsl("s));
+                try$(_serializeOriginColor(w, hsl.origin));
                 try$(serializeValue(w, hsl.hue));
                 try$(w.writeStr(" "s));
                 try$(serializeValue(w, hsl.saturation));
@@ -767,6 +812,7 @@ struct ValueSerializer<Color> {
             // https://drafts.csswg.org/css-color-4/#serializing-color-function-values
             [&](PredefinedColor const& color) -> Res<> {
                 try$(w.writeStr("color("s));
+                try$(_serializeOriginColor(w, color.origin));
                 try$(serializeValue(w, color.space));
 
                 for (auto const& component : color.components) {
@@ -784,6 +830,7 @@ struct ValueSerializer<Color> {
             // https://drafts.csswg.org/css-color-4/#serializing-oklab-oklch
             [&](Oklch const& oklch) -> Res<> {
                 try$(w.writeStr("oklch("s));
+                try$(_serializeOriginColor(w, oklch.origin));
                 try$(serializeValue(w, oklch.lightness));
                 try$(w.writeStr(" "s));
                 try$(serializeValue(w, oklch.chroma));
